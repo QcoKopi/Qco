@@ -481,9 +481,12 @@ if (!CONFIG.QFIN_PORTAL_URL) {
 
 function fmtRupiah(n){
   if (n === null || n === undefined || isNaN(n)) return 'Rp 0';
-  const abs = Math.abs(Number(n));
-  const s = abs.toLocaleString('id-ID');
-  return (Number(n) < 0 ? '-Rp ' : 'Rp ') + s;
+  // FIX (2026-11-28): Rupiah dibulatkan ke bilangan bulat. Sebelumnya angka pecahan
+  // (mis. 9971.997 dari sheet Neraca) tampil "Rp 9.971,997" -- koma = desimal, tapi
+  // mudah terbaca sebagai Rp 9.971.997 (hampir 10 juta).
+  const r = Math.round(Number(n));
+  const s = Math.abs(r).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+  return (r < 0 ? '-Rp ' : 'Rp ') + s;
 }
 // BARU (2026-08-14): ubah 'yyyy-MM' jadi label bulan Indonesia singkat,
 // dipakai QSales Klien Baru -- pakai MONTH_NAMES_ID yang sudah ada
@@ -2166,7 +2169,7 @@ function qtaskSettingsHTML(){
     ${emp.role==='owner' ? `
     <div class="section-title">💰 Gaji & Bonus Staff</div>
     <div class="card">
-      <div class="faint" style="font-size:11.5px; margin-bottom:10px;"><b>Gaji</b> = Gaji Tetap + Fee Harian (dibayar penuh tiap bulan). <b>Fee Harian</b> = (jumlah Visit x 1 + jumlah Kunjungan x 2) ÷ 5 x rate Harian -- Visit dari ENTRY (kunjungan prospekting rutin), Kunjungan dari sheet Kunjungan (appointment/demo yang sudah ada janji, bobot 2x lipat). <b>Komisi Penjualan</b> = Fee Marketing + Fee Roasting. <b>Fee Marketing</b> dihitung dari <b>tagihan akhir invoice (setelah potongan)</b> yang sudah terbit, baik sudah dibayar maupun belum. <b>Canvaser</b>: dihitung dari invoice <b>bulan itu saja</b>. <b>Kumulatif sepanjang waktu</b> (sisa fee yang belum dibayar menumpuk ke bulan berikutnya) hanya berlaku untuk <b>Rizky Syahdinar &amp; Fahmi Maulana</b>. <b>Bonus Bulanan</b> = rate flat (diatur di ⚙️ Kelola Rate Gaji & Komisi) yang ditambahkan HANYA kalau gross margin bulan ini ≥2x cost (Gaji + Komisi) bulan ini.</div>
+      <div class="faint" style="font-size:11.5px; margin-bottom:10px;"><b>Gaji</b> = Gaji Tetap + Fee Harian (dibayar penuh tiap bulan). <b>Fee Harian</b> = (jumlah Visit x 1 + jumlah Kunjungan x 2) ÷ 5 x rate Harian -- Visit dari ENTRY (kunjungan prospekting rutin), Kunjungan dari sheet Kunjungan (appointment/demo yang sudah ada janji, bobot 2x lipat). <b>Komisi Penjualan</b> = Fee Marketing + Fee Roasting. <b>Fee Marketing</b> dihitung dari <b>tagihan akhir invoice (setelah potongan)</b> yang sudah terbit, baik sudah dibayar maupun belum. <b>Canvaser</b>: dihitung dari invoice <b>bulan itu saja</b>. <b>Kumulatif sepanjang waktu</b> (sisa fee yang belum dibayar menumpuk ke bulan berikutnya) hanya berlaku untuk <b>Rizky Syahdinar &amp; Fahmi Maulana</b>. <b>Bonus Bulanan</b> = rate flat (diatur di ⚙️ Kelola Rate Gaji & Komisi) yang ditambahkan HANYA kalau gross margin bulan ini ≥2x cost (Gaji + Komisi) bulan ini. <b>Bonus Target Revenue</b> = tambahan Rp500.000 untuk Rasya, Reza &amp; Vino kalau revenue sesuai invoice bulan itu ≥ Rp33.000.000 (terpisah dari Bonus Bulanan).</div>
       <div class="row gap-8" style="margin-bottom:12px;">
         <select data-action="set-payroll-month" style="flex:1; padding:8px 10px; border:1px solid var(--line); border-radius:8px;">
           ${MONTH_NAMES_ID.map((m,i)=>`<option value="${i+1}" ${state.payrollMonth===i+1?'selected':''}>${m}</option>`).join('')}
@@ -2182,14 +2185,14 @@ function qtaskSettingsHTML(){
 
       ${state.payrollData ? `
         <div style="font-weight:700; font-size:13px; margin-bottom:2px;">${escapeHTML(state.payrollData.monthName)}</div>
-        <div class="faint" style="font-size:10px; margin-bottom:8px;">Versi script: ${escapeHTML(state.payrollData.codeVersion || 'LAMA (tidak ada info versi)')}${state.payrollData.codeVersion === '2026-11-01-konfirmasi-bulanan' ? ' ✓' : ' — BUKAN versi terbaru, Komisi/Koreksi belum sesuai'}</div>
+        <div class="faint" style="font-size:10px; margin-bottom:8px;">Versi script: ${escapeHTML(state.payrollData.codeVersion || 'LAMA (tidak ada info versi)')}${state.payrollData.codeVersion === '2026-11-28-fee2025-rizky-fahmi' ? ' ✓' : ' — BUKAN versi terbaru, Komisi/Koreksi/Bonus Revenue belum sesuai'}</div>
         <div class="faint" style="font-size:11px; margin-bottom:8px;">Komisi Penjualan Canvaser = tagihan akhir invoice bulan ini saja, dibayar maupun belum (tidak ada sisa dari bulan lalu). Komisi Rizky Syahdinar &amp; Fahmi Maulana bersifat KUMULATIF (Fee Marketing + Fee Roasting yang belum dibayar dari bulan-bulan sebelumnya ikut terbawa) -- Gaji dibayar penuh tiap bulan, tidak menunggak.</div>
         ${!state.payrollData.glReady ? `<div style="font-size:11.5px; color:var(--danger); margin-bottom:8px;">⚠ Sheet "GL" tidak ditemukan -- Komisi Penjualan tidak bisa dihitung (akan tampil 0 untuk semua orang).</div>` : ''}
         ${state.payrollData.glReady && !state.payrollData.glHasSalesColumn ? `<div style="font-size:11.5px; color:var(--danger); margin-bottom:8px;">⚠ Sheet "GL" belum punya kolom "sales" -- Komisi Penjualan tidak bisa dihitung per orang.</div>` : ''}
         ${!state.payrollData.assemblyReady ? `<div style="font-size:11.5px; color:var(--danger); margin-bottom:8px;">⚠ Sheet "Assembly" tidak ditemukan -- bagian Fee Roasting tidak bisa dihitung (akan tampil 0).</div>` : ''}
         <div class="table-wrap">
           <table class="task-table" style="min-width:0;">
-            <thead><tr><th>Nama</th><th>Gaji</th><th>Komisi Penjualan<div class="faint" style="font-weight:400; font-size:9.5px;">Canvaser: bulan ini · SPV: kumulatif</div></th><th>Bonus Bulanan<div class="faint" style="font-weight:400; font-size:9.5px;">jika margin ≥2x cost</div></th><th>Total</th></tr></thead>
+            <thead><tr><th>Nama</th><th>Gaji</th><th>Komisi Penjualan<div class="faint" style="font-weight:400; font-size:9.5px;">Canvaser: bulan ini · SPV: kumulatif</div></th><th>Bonus Bulanan<div class="faint" style="font-weight:400; font-size:9.5px;">jika margin ≥2x cost</div></th><th>Bonus Revenue<div class="faint" style="font-weight:400; font-size:9.5px;">jika revenue ≥ Rp33 jt</div></th><th>Total</th></tr></thead>
             <tbody>
               ${state.payrollData.employees.map(pe => {
                 const isExpanded = (state.payrollExpandedIds || []).includes(pe.id);
@@ -2197,22 +2200,24 @@ function qtaskSettingsHTML(){
                 <tr style="cursor:pointer;" data-action="toggle-payroll-detail" data-id="${pe.id}">
                   <td style="font-weight:600;">${escapeHTML(pe.name)}<div class="faint" style="font-size:10px;">${escapeHTML(pe.jabatan)}</div></td>
                   <td>${fmtRupiah(pe.gaji)}<div class="faint" style="font-size:10px;">Tetap ${fmtRupiah(pe.gajiTetapProrated != null ? pe.gajiTetapProrated : pe.gajiTetap)}${(pe.gajiTetapProrated != null && Math.round(pe.gajiTetapProrated) !== Math.round(pe.gajiTetap)) ? ` <span style="color:var(--danger);">(prorata bulan pertama: ${fmtRupiah(pe.gajiTetap)} ÷ ${pe.totalHariKerjaBulanIni} hari kerja bulan x ${pe.jumlahHari.toFixed(2)} hari)</span>` : ''}${pe.harianRate ? ` + Harian ${pe.jumlahHari.toFixed(2)}h x ${fmtRupiah(pe.harianRate)}` : ''}</div></td>
-                  <td style="color:${pe.komisiPenjualan > 0 ? 'var(--danger)' : (pe.komisiPenjualan < 0 ? 'var(--success)' : 'inherit')};">${fmtRupiah(pe.komisiPenjualan)}${(pe.feeMarketingPct || pe.feeRoastRate) ? `<div class="faint" style="font-size:10px;">Marketing ${fmtRupiah(pe.feeMarketing)}${pe.feeRoastRate ? ` + Roasting ${fmtRupiah(pe.bonusRoasting)}` : ''}${pe.feeScope === 'monthly' ? ' (bulan ini)' : ` − Dibayar ${fmtRupiah(pe.totalPaidCum)}`}</div>` : ''}</td>
+                  <td style="color:${pe.komisiPenjualan > 0 ? 'var(--danger)' : (pe.komisiPenjualan < 0 ? 'var(--success)' : 'inherit')};">${fmtRupiah(pe.komisiPenjualan)}${(pe.feeMarketingPct || pe.feeRoastRate) ? `<div class="faint" style="font-size:10px;">Marketing ${fmtRupiah(pe.feeMarketing)}${pe.feeRoastRate ? ` + Roasting ${fmtRupiah(pe.bonusRoasting)}` : ''}${pe.feeScope === 'monthly' ? ' (bulan ini)' : ` − Dibayar ${fmtRupiah(pe.totalPaidCum)}${pe.totalPaidTahunLain ? ` <span style="color:#E65100;">(bayar fee ${pe.feeFromYear - 1} ${fmtRupiah(pe.totalPaidTahunLain)} tidak dihitung)</span>` : ''}`}</div>` : ''}</td>
                   <td style="color:${pe.bonusBulananTriggered ? 'var(--success)' : 'inherit'};">${pe.bonusBulananRate > 0 ? (pe.bonusBulananTriggered ? '✓ ' + fmtRupiah(pe.bonusBulanan) : '-') : '-'}${pe.bonusBulananRate > 0 ? `<div class="faint" style="font-size:10px;">Margin ${fmtRupiah(pe.grossMarginBulanIni)} vs cost ${fmtRupiah(pe.costSebelumBonus)}</div>` : ''}</td>
+                  <td style="color:${pe.bonusRevenueTriggered ? 'var(--success)' : 'inherit'};">${pe.bonusRevenueEligible ? (pe.bonusRevenueTriggered ? '✓ ' + fmtRupiah(pe.bonusRevenue) : '-') : '-'}${pe.bonusRevenueEligible ? `<div class="faint" style="font-size:10px;">Revenue ${fmtRupiah(pe.revenueInvoiceBulanIni || 0)} / target ${fmtRupiah(pe.bonusRevenueMin)}</div>` : ''}</td>
                   <td style="font-weight:700;">${fmtRupiah(pe.total)}</td>
                 </tr>
                 ${isExpanded ? `
                 <tr>
-                  <td colspan="5" style="background:var(--bg-soft); font-size:11px; padding:10px;">
+                  <td colspan="6" style="background:var(--bg-soft); font-size:11px; padding:10px;">
                     <div style="margin-bottom:6px;"><b>Fee Harian:</b> ${pe.jumlahVisit} visit x 1 + ${pe.jumlahKunjungan} kunjungan x 2 = ${(pe.jumlahVisit*1 + pe.jumlahKunjungan*2)} ÷ 5 = ${pe.jumlahHari.toFixed(2)} hari setara × ${fmtRupiah(pe.harianRate)} = ${fmtRupiah(pe.feeHarian)}</div>
                     ${pe.kunjunganDalamVisit > 0 ? `<div class="faint" style="font-size:11px; margin-bottom:6px;">Visit di ENTRY ${pe.jumlahVisitENTRY}; ${pe.kunjunganDalamVisit} di antaranya sudah punya kunjungan (toko &amp; tanggal sama) jadi dihitung 2x sebagai kunjungan, bukan 3x. Visit di atas = ${pe.jumlahVisitENTRY} &minus; ${pe.kunjunganDalamVisit}${pe.koreksiVisit ? ' + koreksi ' + pe.koreksiVisit : ''}.</div>` : ''}
                     ${renderKoreksiPayrollBlock(pe)}
                     ${pe.visitDates.length > 0 ? `<div style="margin-bottom:6px;" class="faint"><b>Tanggal visit bulan ini:</b> ${pe.visitDates.map(d=>fmtDate(d)).join(', ')}</div>` : ''}
-                    ${pe.feeMarketingPct > 0 ? `<div style="margin-bottom:6px;">${pe.feeScope === 'monthly' ? `<b>Fee Marketing bulan ini:</b> ${pe.feeMarketingPct}% x ${fmtRupiah(pe.totalSalesValue)} (tagihan akhir invoice bulan ini) = ${fmtRupiah(pe.feeMarketing)}` : `<b>Fee Marketing kumulatif:</b> ${pe.feeMarketingPct}% x ${fmtRupiah(pe.totalSalesValue)} (tagihan akhir invoice sepanjang waktu) = ${fmtRupiah(pe.feeMarketing)}`}</div>` : ''}
+                    ${pe.feeMarketingPct > 0 ? `<div style="margin-bottom:6px;">${pe.feeScope === 'monthly' ? `<b>Fee Marketing bulan ini:</b> ${pe.feeMarketingPct}% x ${fmtRupiah(pe.totalSalesValue)} (tagihan akhir invoice bulan ini) = ${fmtRupiah(pe.feeMarketing)}` : `<b>Fee Marketing kumulatif${pe.feeFromYear ? ' (fee tahun ' + pe.feeFromYear + ')' : ''}:</b> ${pe.feeMarketingPct}% x ${fmtRupiah(pe.totalSalesValue)} (tagihan akhir invoice ${pe.feeFromYear ? 'sejak 1 Jan ' + pe.feeFromYear : 'sepanjang waktu'}) = ${fmtRupiah(pe.feeMarketing)}`}</div>` : ''}
                     ${pe.feeMarketingPct > 0 ? `<div style="margin-bottom:6px;"><b>Klien bertransaksi bulan ini:</b> ${pe.klienBertransaksi || 0} klien (${pe.jumlahInvoiceBulanIni || 0} invoice) &middot; <b>Revenue sesuai invoice:</b> ${fmtRupiah(pe.revenueInvoiceBulanIni || 0)}</div>` : ''}
-                    ${pe.feeRoastRate > 0 ? `<div style="margin-bottom:6px;"><b>Fee Roasting ${pe.feeScope === 'monthly' ? 'bulan ini' : 'kumulatif'}:</b> ${pe.roastKg.toFixed(2)} kg hasil roasting (dari ${pe.roastBatchCount} batch unik RB+GB) x ${fmtRupiah(pe.feeRoastRate)}/kg = ${fmtRupiah(pe.bonusRoasting)}</div>` : ''}
+                    ${pe.feeRoastRate > 0 ? `<div style="margin-bottom:6px;"><b>Fee Roasting ${pe.feeScope === 'monthly' ? 'bulan ini' : ('kumulatif' + (pe.feeFromYear ? ' (fee tahun ' + pe.feeFromYear + ')' : ''))}:</b> ${pe.roastKg.toFixed(2)} kg hasil roasting (dari ${pe.roastBatchCount} batch unik RB+GB) x ${fmtRupiah(pe.feeRoastRate)}/kg = ${fmtRupiah(pe.bonusRoasting)}</div>` : ''}
                     ${pe.bonusBulananRate > 0 ? `<div style="margin-bottom:6px;"><b>Bonus Bulanan (rate ${fmtRupiah(pe.bonusBulananRate)}):</b> Gross margin bulan ini ${fmtRupiah(pe.grossMarginBulanIni)} (revenue ${fmtRupiah(pe.revenueBulanIni)} − HPP ${fmtRupiah(pe.hppBulanIni)}) dibanding 2x cost bulan ini (2 x ${fmtRupiah(pe.costSebelumBonus)} = ${fmtRupiah(2 * pe.costSebelumBonus)}) -- ${pe.bonusBulananTriggered ? `<span style="color:var(--success); font-weight:700;">TERPENUHI, bonus ${fmtRupiah(pe.bonusBulanan)} ditambahkan</span>` : `<span class="faint">belum terpenuhi, bonus tidak ditambahkan</span>`}</div>` : ''}
-                    ${pe.paymentHistory && pe.paymentHistory.length > 0 ? `<div><b>Riwayat pembayaran Komisi (${pe.paymentHistory.length}):</b><br>${pe.paymentHistory.map(p=>`${escapeHTML(p.date)} — ${fmtRupiah(p.jumlah)} <span class="faint">(${escapeHTML(p.keterangan)})</span>`).join('<br>')}</div>` : ''}
+                    ${pe.bonusRevenueEligible ? `<div style="margin-bottom:6px;"><b>Bonus Target Revenue (${fmtRupiah(pe.bonusRevenueRate)}):</b> Revenue sesuai invoice bulan ini ${fmtRupiah(pe.revenueInvoiceBulanIni || 0)} dibanding target ${fmtRupiah(pe.bonusRevenueMin)} -- ${pe.bonusRevenueTriggered ? `<span style="color:var(--success); font-weight:700;">TERPENUHI, bonus ${fmtRupiah(pe.bonusRevenue)} ditambahkan</span>` : `<span class="faint">belum terpenuhi (kurang ${fmtRupiah(Math.max(0, pe.bonusRevenueMin - (pe.revenueInvoiceBulanIni || 0)))}), bonus tidak ditambahkan</span>`}</div>` : ''}
+                    ${pe.paymentHistory && pe.paymentHistory.length > 0 ? `<div><b>Riwayat pembayaran Komisi (${pe.paymentHistory.length}):</b><br>${pe.paymentHistory.map(p=>`<span${p.dihitung === false ? ' style="opacity:.7;"' : ''}>${escapeHTML(p.date)} — ${fmtRupiah(p.jumlah)} <span class="faint">(${escapeHTML(p.keterangan)})</span>${p.dihitung === false ? ` <span style="background:#FFF3E0; color:#E65100; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:600;">📌 Pembayaran fee tahun ${p.tahunEfektif} — tidak dikurangkan dari fee ${pe.feeFromYear}</span>` : ''}</span>`).join('<br>')}</div>` : ''}
                     ${pe.visitDates.length === 0 && !pe.feeMarketingPct && !pe.feeRoastRate && !pe.bonusBulananRate ? '<span class="faint">Tidak ada aktivitas tercatat.</span>' : ''}
                     ${(pe.konfirmasi && pe.konfirmasi.berlaku) ? (pe.konfirmasi.siap
                       ? `<div style="margin-top:8px; color:var(--success);"><b>Konfirmasi bulanan:</b> ✓ ${escapeHTML(pe.konfirmasi.status)} — Visit, Kunjungan &amp; Revenue sudah divalidasi.</div>`
@@ -6441,7 +6446,12 @@ function modalHTML(){
             <label>Bonus Bulanan</label>
             <input type="number" name="sg-bonus-bulanan" placeholder="${Math.round(ctx.bonusBulanan || 0)}" step="1">
           </div>
-          <div class="hint" style="margin-bottom:14px;">Total di slip akan dihitung otomatis dari 4 angka di atas.</div>
+          ${ctx.bonusRevenueEligible ? `<div class="field">
+            <label>Bonus Target Revenue</label>
+            <input type="number" name="sg-bonus-revenue" placeholder="${Math.round(ctx.bonusRevenue || 0)}" step="1">
+            <div class="hint">Tambahan Rp500.000 kalau revenue sesuai invoice bulan ini ≥ ${fmtRupiah(ctx.bonusRevenueMin || 0)} (revenue ${fmtRupiah(ctx.revenueInvoiceBulanIni || 0)}).</div>
+          </div>` : ''}
+          <div class="hint" style="margin-bottom:14px;">Total di slip akan dihitung otomatis dari angka-angka di atas.</div>
           ${(ctx.konfirmasi && ctx.konfirmasi.berlaku && !ctx.konfirmasi.siap) ? `
           <div class="field" style="border:1px solid var(--warning); border-radius:10px; padding:10px; background:var(--warning-soft);">
             <label style="color:var(--warning);">⚠ Belum terkonfirmasi: ${escapeHTML(ctx.konfirmasi.status || '')}</label>
@@ -7873,6 +7883,9 @@ document.addEventListener('click', function(e){
       jumlahInvoiceBulanIni: pe.jumlahInvoiceBulanIni,
       revenueInvoiceBulanIni: pe.revenueInvoiceBulanIni,
       bonusBulanan: pe.bonusBulanan,
+      bonusRevenue: pe.bonusRevenue || 0,
+      bonusRevenueEligible: !!pe.bonusRevenueEligible,
+      bonusRevenueMin: pe.bonusRevenueMin || 0,
       konfirmasi: pe.konfirmasi || null
     };
     openModal('slipGaji', null);
@@ -9078,13 +9091,14 @@ document.addEventListener('submit', function(e){
     const feeHarian = resolveVal('sg-fee-harian', ctx.feeHarian);
     const komisiPenjualan = resolveVal('sg-komisi', ctx.komisiPenjualan);
     const bonusBulanan = resolveVal('sg-bonus-bulanan', ctx.bonusBulanan);
+    const bonusRevenue = resolveVal('sg-bonus-revenue', ctx.bonusRevenue);
 
     state.slipGajiGenerating = true;
     renderModal();
     apiCall('generateSlipGajiPDF', {
       requestingUserId: state.currentUser,
       employeeId: ctx.employeeId, month: ctx.month, year: ctx.year,
-      gajiTetap, feeHarian, komisiPenjualan, bonusBulanan,
+      gajiTetap, feeHarian, komisiPenjualan, bonusBulanan, bonusRevenue,
       // Breakdown Visit+Kunjungan dikirim TERPISAH dari feeHarian (yang bisa
       // dikoreksi Owner) -- supaya slip TETAP bisa tampilkan formula asal
       // perhitungannya, walau angka akhirnya dikoreksi manual.
