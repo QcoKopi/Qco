@@ -1035,6 +1035,8 @@ let state = {
   // BARU (2026-12-01): rekap follow up penagihan (Piutang) & report follow up klien -- dimuat saat dibuka
   pnRekap: { open: false, range: '30', loading: false, error: null, data: null },
   fuReport: { open: false, range: '30', loading: false, error: null, data: null },
+  // BARU (2026-12-02): Analisis Keuangan owner-only (Pengaturan) -> backend oaGetFinanceReport / oaGenerateAiAnalysis
+  oaFin: { open: false, bulan: '12', loading: false, error: null, data: null, aiBusy: false, aiError: null, aiNote: null },
   mnExpandedIds: [], // id notes yang lagi di-expand (baca selengkapnya)
 };
 
@@ -2531,6 +2533,8 @@ function qtaskSettingsHTML(){
       </div>
       <button class="btn btn-ghost btn-block" style="margin-top:8px;" data-action="manual-sync">🔄 Refresh Data</button>
     </div>
+
+    ${emp.role==='owner' ? oaSectionHTML_() : ''}
 
     ${emp.role==='owner' ? `
     <div class="section-title">Data Mentah</div>
@@ -4332,6 +4336,196 @@ function pnFollowupLineHTML_(c, ready){
     + '<div style="margin-top:3px;">' + pnJanjiBadgeHTML_(f.janjiBayar) + '</div>'
     + '</div>';
 }
+/* ============================================================
+   ANALISIS KEUANGAN & REKOMENDASI AI -- HANYA OWNER (BARU 2026-12-02)
+   Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
+   AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
+   ============================================================ */
+const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
+const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
+function oaJt_(n){ if (n === null || n === undefined || isNaN(n)) return '–'; return (Number(n) / 1e6).toFixed(1).replace('.', ','); }
+function oaPct_(p){ return (p === null || p === undefined || isNaN(p)) ? '–' : Number(p).toFixed(1).replace('.', ',') + '%'; }
+function oaNegCls_(n){ return Number(n) < 0 ? 'color:var(--danger); font-weight:600;' : ''; }
+function oaLoad_(){
+  const st = state.oaFin;
+  st.loading = true; st.error = null; render();
+  apiCall('oaGetFinanceReport', { requestingUserId: state.currentUser, bulan: st.bulan }).then(res => {
+    st.loading = false;
+    if (res && res.success) { st.data = res; } else { st.error = (res && res.error) || 'Gagal memuat analisis keuangan'; }
+    render();
+  }).catch(err => { st.loading = false; st.error = (err && err.message) || 'Gagal memuat analisis keuangan'; render(); });
+}
+function oaGenerate_(){
+  const st = state.oaFin;
+  if (st.aiBusy || !st.data) return;
+  st.aiBusy = true; st.aiError = null; st.aiNote = null;
+  const prevId = (st.data.latest && st.data.latest.id) || '';
+  render();
+  apiCall('oaGenerateAiAnalysis', { requestingUserId: state.currentUser, bulan: st.bulan }).then(res => {
+    if (res && res.success && res.latest) { st.data.latest = res.latest; st.aiBusy = false; render(); return; }
+    if (res && res.running) { st.aiNote = 'Analisis sebelumnya masih diproses di server…'; oaPoll_(prevId, 0); return; }
+    st.aiBusy = false; st.aiError = (res && res.error) || 'Gagal membuat analisis AI'; render();
+  }).catch(err => {
+    const msg = (err && err.message) || '';
+    if (/timeout/i.test(msg)) { st.aiNote = 'Server masih menyusun analisis (lebih dari 45 detik)… menunggu hasilnya.'; render(); oaPoll_(prevId, 0); }
+    else { st.aiBusy = false; st.aiError = msg || 'Gagal membuat analisis AI'; render(); }
+  });
+}
+// koneksi browser (45 dtk) bisa habis sebelum server selesai (hingga ~60 dtk) -> cek hasil tersimpan tiap 8 dtk
+function oaPoll_(prevId, n){
+  const st = state.oaFin;
+  if (n >= 12) { st.aiBusy = false; st.aiNote = null; st.aiError = 'Belum ada hasil setelah ±1,5 menit. Buka ulang kartu ini beberapa saat lagi untuk melihat apakah hasilnya sudah tersimpan.'; render(); return; }
+  setTimeout(() => {
+    apiCall('oaGetLatestAiAnalysis', { requestingUserId: state.currentUser }).then(res => {
+      if (res && res.success && res.latest && res.latest.id !== prevId) { st.data.latest = res.latest; st.aiBusy = false; st.aiNote = null; render(); return; }
+      if (res && res.success && res.running === false && n >= 1) { st.aiBusy = false; st.aiNote = null; st.aiError = 'Server selesai tetapi tidak menyimpan hasil (kemungkinan AI gagal dipanggil). Coba lagi; bila berulang, periksa ANTHROPIC_API_KEY di Script Properties.'; render(); return; }
+      oaPoll_(prevId, n + 1);
+    }).catch(() => oaPoll_(prevId, n + 1));
+  }, 8000);
+}
+function oaTargetHTML_(sm){
+  const g = sm.target;
+  if (!g) return '';
+  if (!g.valid) return '<div style="margin:10px 0; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font-size:12px;"><b>🎯 Target Omzet</b><div class="faint" style="margin-top:3px;">' + escapeHTML(g.alasan || 'Target belum bisa dihitung.') + '</div></div>';
+  const th = 'padding:4px 6px; text-align:right; white-space:nowrap; font-size:10.5px; color:var(--ink-faint); font-weight:600; border-bottom:1px solid var(--line);';
+  const td = 'padding:4px 6px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; border-bottom:1px dashed var(--line); font-size:11.5px;';
+  const gap = g.selisihBulanTerakhir;
+  let html = '<div style="margin:12px 0; padding:10px 12px; border-radius:12px; border:1px solid var(--accent); background:var(--accent-soft);">'
+    + '<div style="font-size:13px; font-weight:700;">🎯 Target Omzet per Bulan (Break-Even)</div>'
+    + '<div class="faint" style="font-size:10.5px; margin:2px 0 8px;">Biaya bulanan ÷ margin kotor ' + oaPct_(g.gmPct) + ' (HPP ' + oaPct_(g.hppPct) + ') · dasar ' + g.jumlahBulan + ' bulan lengkap (' + escapeHTML(oaMonthShort_(g.dari)) + '–' + escapeHTML(oaMonthShort_(g.sampai)) + ')</div>'
+    + '<div style="display:flex; flex-wrap:wrap; gap:8px;">'
+    +   '<div style="flex:1 1 46%; min-width:130px;"><div class="faint" style="font-size:10.5px;">Impas realistis (semua biaya operasional)</div><div style="font-size:19px; font-weight:800;">' + fmtRupiah(g.omzetImpasRealistis) + '</div><div class="faint" style="font-size:10.5px;">≈ ' + fmtRupiah(g.perMinggu) + '/minggu · ' + fmtRupiah(g.perHari) + '/hari</div></div>'
+    +   '<div style="flex:1 1 46%; min-width:130px;"><div class="faint" style="font-size:10.5px;">Impas biaya tetap saja</div><div style="font-size:19px; font-weight:800;">' + fmtRupiah(g.omzetImpasTetap) + '</div><div class="faint" style="font-size:10.5px;">biaya tetap ' + fmtRupiah(g.totalBiayaTetap) + '/bln</div></div>'
+    + '</div>'
+    + '<div style="font-size:12px; margin-top:8px; line-height:1.5;">Omzet ' + escapeHTML(oaMonthShort_(g.bulanTerakhir)) + ' <b>' + fmtRupiah(g.omzetBulanTerakhir) + '</b> = <b style="' + (gap < 0 ? 'color:var(--danger);' : '') + '">' + (g.pctBulanTerakhir === null ? '–' : oaPct_(g.pctBulanTerakhir)) + '</b> dari target (' + (gap >= 0 ? 'lebih ' : 'kurang ') + fmtRupiah(Math.abs(gap)) + '). Di atas target <b>' + g.bulanTercapai + ' dari ' + g.jumlahBulan + '</b> bulan.</div>'
+    + '</div>';
+  // rincian biaya
+  html += '<div style="font-size:12.5px; font-weight:700; margin:8px 0 4px;">Estimasi Biaya Bulanan <span class="faint" style="font-weight:400; font-size:10.5px;">(Rp juta)</span></div>'
+    + '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch;"><table data-oa-table="target" style="border-collapse:collapse; width:100%; min-width:380px;"><thead><tr>'
+    + '<th style="' + th + ' text-align:left;">Pos</th><th style="' + th + '">Per bulan</th><th style="' + th + '">' + escapeHTML(oaMonthShort_(g.bulanTerakhir)) + '</th><th style="' + th + ' text-align:left;">Cara hitung</th></tr></thead><tbody>'
+    + g.biayaTetap.map(c => '<tr><td style="' + td + ' text-align:left;"><b>' + escapeHTML(c.label) + '</b></td><td style="' + td + '">' + oaJt_(c.perBulan) + '</td><td style="' + td + '">' + oaJt_(c.bulanTerakhir) + '</td><td style="' + td + ' text-align:left; color:var(--ink-faint); font-size:10.5px;">' + escapeHTML(c.dasar) + '</td></tr>').join('')
+    + '<tr><td style="' + td + ' text-align:left; font-weight:700;">Total biaya tetap</td><td style="' + td + ' font-weight:700;">' + oaJt_(g.totalBiayaTetap) + '</td><td style="' + td + '"></td><td style="' + td + '"></td></tr>'
+    + '<tr><td style="' + td + ' text-align:left;">Biaya lain tidak rutin</td><td style="' + td + '">' + oaJt_(g.biayaLainRataRata) + '</td><td style="' + td + '"></td><td style="' + td + ' text-align:left; color:var(--ink-faint); font-size:10.5px;">komisi, perbaikan, sample, dll. (rata-rata)</td></tr>'
+    + '<tr><td style="' + td + ' text-align:left; font-weight:700;">Total realistis</td><td style="' + td + ' font-weight:700;">' + oaJt_(g.biayaRealistis) + '</td><td style="' + td + '"></td><td style="' + td + '"></td></tr>'
+    + '</tbody></table></div>';
+  // target laba + sensitivitas
+  html += '<div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:10px;">'
+    + '<div style="flex:1 1 200px; min-width:200px;"><div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Kalau mau laba bersih…</div>'
+    + '<table style="border-collapse:collapse; width:100%;"><tbody>' + g.targetLaba.map(t => '<tr><td style="' + td + ' text-align:left;">' + (t.labaBersih === 0 ? 'Impas (Rp 0)' : fmtRupiah(t.labaBersih)) + '</td><td style="' + td + '"><b>' + fmtRupiah(t.omzet) + '</b>/bln</td></tr>').join('') + '</tbody></table></div>'
+    + '<div style="flex:1 1 200px; min-width:200px;"><div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Kalau margin kotor berubah…</div>'
+    + '<table style="border-collapse:collapse; width:100%;"><tbody>' + g.sensitivitasMargin.map(x => '<tr><td style="' + td + ' text-align:left;' + (x.aktual ? ' font-weight:700;' : '') + '">GM ' + oaPct_(x.gmPct) + (x.aktual ? ' (sekarang)' : '') + '</td><td style="' + td + (x.aktual ? ' font-weight:700;' : '') + '">impas ' + fmtRupiah(x.omzetImpas) + '</td></tr>').join('') + '</tbody></table></div>'
+    + '</div>'
+    + (g.penghematanPerPoinMargin ? '<div class="faint" style="font-size:11px; margin-top:6px;">Tiap margin kotor naik 1 poin (mis. HPP turun 1 poin dari omzet), target omzet turun ± <b>' + fmtRupiah(g.penghematanPerPoinMargin) + '</b>/bulan.</div>' : '')
+    + '<details style="margin-top:6px;"><summary class="faint" style="font-size:11px; cursor:pointer;">Cara hitung target</summary><div class="faint" style="font-size:11px; line-height:1.5; margin-top:4px;">' + (g.catatan || []).map(c => '• ' + escapeHTML(c)).join('<br>') + '</div></details>';
+  return html;
+}
+function oaListHTML_(items, bullet){
+  return '<ul style="margin:4px 0 0; padding-left:18px; font-size:12.5px; line-height:1.5;">' + items.map(x => '<li>' + escapeHTML(x) + '</li>').join('') + '</ul>';
+}
+function oaAiBlockHTML_(d){
+  const st = state.oaFin;
+  const L = d.latest;
+  const h = L && L.hasil;
+  let html = '<div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--line);">'
+    + '<div style="font-size:13px; font-weight:700;">🤖 Rekomendasi Strategis (AI)</div>'
+    + '<div class="faint" style="font-size:11px; margin:3px 0 8px;">AI hanya menerima ringkasan tabel di atas (bukan transaksi mentah GL, tanpa nama customer/supplier). Hasil adalah bahan pertimbangan, bukan pengganti akuntan; periksa buktinya sebelum bertindak.</div>';
+  if (!d.aiReady) {
+    html += '<div style="font-size:12px; padding:8px 10px; border-radius:8px; background:var(--warning-soft); color:var(--ink); margin-bottom:8px;">⚠ <b>ANTHROPIC_API_KEY</b> belum diisi. Buka editor Apps Script › Project Settings › Script properties › tambahkan <b>ANTHROPIC_API_KEY</b>. Tabel & anomali di atas tetap bisa dipakai tanpa AI.</div>';
+  }
+  html += '<button class="btn btn-primary btn-sm" data-action="oa-generate"' + ((st.aiBusy || !d.aiReady) ? ' disabled style="opacity:.6;"' : '') + '>'
+    + (st.aiBusy ? '⏳ Menyusun analisis… (20–60 detik)' : (h ? '🔄 Buat Ulang Analisis' : '✨ Buat Analisis AI')) + '</button>'
+    + ' <span class="faint" style="font-size:11px;">Periode mengikuti pilihan di atas.</span>';
+  if (st.aiNote) html += '<div class="faint" style="font-size:11.5px; margin-top:6px;">⏳ ' + escapeHTML(st.aiNote) + '</div>';
+  if (st.aiError) html += '<div style="font-size:12px; color:var(--danger); margin-top:6px;">⚠ ' + escapeHTML(st.aiError) + '</div>';
+  if (!h) { html += '<div class="faint" style="font-size:12px; margin-top:8px;">Belum ada analisis AI tersimpan.</div></div>'; return html; }
+
+  let dibuat = '';
+  try { dibuat = new Date(L.dibuat).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { dibuat = String(L.dibuat || ''); }
+  html += '<div class="faint" style="font-size:10.5px; margin:8px 0 6px;">Dibuat ' + escapeHTML(dibuat) + (L.dibuatOleh ? ' oleh ' + escapeHTML(L.dibuatOleh) : '') + ' · periode ' + escapeHTML(L.periode || '-') + ' · model ' + escapeHTML(L.model || '-') + ' · token ' + (L.tokenMasuk || 0) + ' masuk / ' + (L.tokenKeluar || 0) + ' keluar</div>';
+  if (h.ringkasan) html += '<div style="font-size:13px; line-height:1.5; margin-bottom:10px;">' + escapeHTML(h.ringkasan) + '</div>';
+  const sec = (judul, warna, inner) => inner ? '<div style="margin-top:10px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); border-left:4px solid ' + warna + ';"><div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">' + judul + '</div>' + inner + '</div>' : '';
+  const itemCard = (title, rows) => '<div style="margin:6px 0 0; font-size:12.5px; line-height:1.5;"><div style="font-weight:600;">' + escapeHTML(title) + '</div>'
+    + rows.filter(r => r[1]).map(r => '<div class="faint" style="font-size:11.5px;"><b>' + r[0] + ':</b> ' + escapeHTML(r[1]) + '</div>').join('') + '</div>';
+  html += sec('💪 Kekuatan Margin', '#4a8f5d', (h.kekuatanMargin || []).map(x => itemCard(x.judul, [['Bukti', x.bukti], ['Cara mempertahankan', x.caraMempertahankan]])).join(''));
+  html += sec('🚰 Kebocoran Biaya', 'var(--danger)', (h.kebocoranBiaya || []).map(x => itemCard(x.judul, [['Bukti', x.bukti], ['Dugaan / yang dicek', x.dugaanAtauPengecekan], ['Tindakan', x.tindakan]])).join(''));
+  html += sec('🔎 Anomali Penting', 'var(--warning)', (h.anomaliPenting || []).map(x => itemCard((x.bulan ? oaMonthShort_(x.bulan) + ': ' : '') + x.temuan, [['Perlu dicek', x.yangPerluDicek]])).join(''));
+  html += sec('✅ Do', '#4a8f5d', (h.doList || []).length ? oaListHTML_(h.doList) : '');
+  html += sec('⛔ Don\'t', 'var(--danger)', (h.dontList || []).length ? oaListHTML_(h.dontList) : '');
+  html += sec('🎯 Jalur Mencapai Target', 'var(--accent)', (h.jalurMencapaiTarget || []).map(x => itemCard(x.langkah, [['Perkiraan dampak', x.perkiraanDampak]])).join(''));
+  html += sec('📈 Metrik yang Dipantau', 'var(--accent)', (h.metrikDipantau || []).map(x => itemCard(x.metrik + (x.batasAtauTarget ? ' → ' + x.batasAtauTarget : ''), [['Alasan', x.alasan]])).join(''));
+  return html + '</div>';
+}
+function oaSectionHTML_(){
+  const st = state.oaFin;
+  let body = '';
+  if (st.open) {
+    body += '<div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0;">' + OA_BULAN_OPTS.map(r =>
+      '<button class="btn btn-sm ' + (st.bulan === r[0] ? 'btn-primary' : 'btn-ghost') + '" data-action="oa-range" data-range="' + r[0] + '" style="font-size:11.5px; padding:5px 9px;">' + r[1] + '</button>').join('') + '</div>';
+    if (st.loading) body += '<div class="faint" style="font-size:12px;">⏳ Menghitung dari sheet GL…</div>';
+    else if (st.error) body += '<div style="font-size:12px; color:var(--danger);">⚠ ' + escapeHTML(st.error) + ' <button class="btn btn-ghost btn-sm" data-action="oa-range" data-range="' + escapeHTML(st.bulan) + '" style="padding:2px 8px; font-size:11px;">🔄 Coba lagi</button></div>';
+    else if (!st.data) body += '<button class="btn btn-primary btn-sm" data-action="oa-range" data-range="' + escapeHTML(st.bulan) + '">🔄 Muat analisis</button>';
+    else {
+      const d = st.data, sm = d.summary || {}, rp = sm.ringkasanPeriode, meta = sm.meta || {};
+      if (!sm.bulanan || !sm.bulanan.length) {
+        body += '<div class="faint" style="font-size:12px;">Belum ada transaksi laba rugi (akun 4–9) di sheet GL.</div>';
+      } else {
+        body += '<div class="faint" style="font-size:10.5px; margin-bottom:8px;">GL terakhir ' + escapeHTML(rkFmtDate_(meta.glTerakhir)) + ' · ' + (meta.barisGl || 0) + ' baris dibaca · hanya bulan lengkap dihitung di ringkasan</div>';
+        if (rp) {
+          const tile = (lbl, val, sub, neg) => '<div style="flex:1 1 44%; min-width:120px; padding:8px 10px; border-radius:10px; background:var(--surface-alt);"><div class="faint" style="font-size:10.5px;">' + lbl + '</div><div style="font-size:15px; font-weight:700;' + (neg ? ' color:var(--danger);' : '') + '">' + val + '</div><div class="faint" style="font-size:10.5px;">' + sub + '</div></div>';
+          body += '<div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
+            + tile('Omzet ' + rp.jumlahBulan + ' bln', fmtRupiah(rp.omzet), 'rata-rata ' + fmtRupiah(rp.rataOmzetPerBulan) + '/bln')
+            + tile('Gross Margin', oaPct_(rp.gmPct), 'laba kotor ' + fmtRupiah(rp.labaKotor))
+            + tile('Net Margin', oaPct_(rp.nmPct), 'biaya operasional ' + oaPct_(rp.opexPct) + ' dari omzet', rp.nmPct !== null && rp.nmPct < 0)
+            + tile('Laba Bersih', fmtRupiah(rp.labaBersih), rp.bulanLaba + ' bln laba · ' + rp.bulanRugi + ' bln rugi', rp.labaBersih < 0)
+            + '</div>';
+        }
+        const t3 = sm.tren3Bulan;
+        if (t3) {
+          const ar = v => v === null || v === undefined ? '–' : (v > 0 ? '▲ ' : v < 0 ? '▼ ' : '') + Math.abs(v).toFixed(1).replace('.', ',') + '%';
+          body += '<div style="font-size:12px; line-height:1.5; padding:8px 10px; border-radius:10px; border:1px solid var(--line); margin-bottom:8px;"><b>Tren 3 bulan terakhir</b> (' + oaMonthShort_(t3.terakhir.dari) + '–' + oaMonthShort_(t3.terakhir.sampai) + ') vs 3 bulan sebelumnya<br>'
+            + 'Omzet ' + ar(t3.perubahanOmzetPct) + ' · Biaya operasional ' + ar(t3.perubahanBiayaOperasionalPct) + ' · Gross margin ' + (t3.perubahanGmPoin === null ? '–' : (t3.perubahanGmPoin > 0 ? '+' : '') + String(t3.perubahanGmPoin).replace('.', ',') + ' poin') + ' · Laba bersih ' + (t3.perubahanLabaBersih >= 0 ? '+' : '') + fmtRupiah(t3.perubahanLabaBersih).replace('-Rp', '−Rp') + '</div>';
+        }
+        body += oaTargetHTML_(sm);
+        // tabel bulanan
+        const th = 'padding:5px 7px; text-align:right; white-space:nowrap; font-size:10.5px; color:var(--ink-faint); font-weight:600; border-bottom:1px solid var(--line);';
+        const td = 'padding:5px 7px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; border-bottom:1px dashed var(--line);';
+        body += '<div style="font-size:12.5px; font-weight:700; margin:10px 0 4px;">Tren Bulanan <span class="faint" style="font-weight:400; font-size:10.5px;">(Rp juta · geser ke samping untuk semua kolom)</span></div>'
+          + '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch;"><table data-oa-table="bulanan" style="border-collapse:collapse; width:100%; font-size:11.5px; min-width:620px;"><thead><tr>'
+          + '<th style="' + th + ' text-align:left;">Bulan</th><th style="' + th + '">Omzet</th><th style="' + th + '">HPP</th><th style="' + th + '">Laba Kotor</th><th style="' + th + '">GM</th><th style="' + th + '">Biaya Ops</th><th style="' + th + '">Laba Bersih</th><th style="' + th + '">NM</th><th style="' + th + '">% Target</th></tr></thead><tbody>'
+          + sm.bulanan.map(b => '<tr' + (b.parsial ? ' style="opacity:.6;"' : '') + '><td style="' + td + ' text-align:left; font-weight:600;">' + escapeHTML(oaMonthShort_(b.bulan)) + (b.parsial ? ' <span class="faint" style="font-weight:400;">(parsial)</span>' : '') + '</td>'
+            + '<td style="' + td + '">' + oaJt_(b.omzet) + '</td><td style="' + td + '">' + oaJt_(b.hpp) + '</td><td style="' + td + '">' + oaJt_(b.labaKotor) + '</td>'
+            + '<td style="' + td + '">' + oaPct_(b.gmPct) + '</td><td style="' + td + '">' + oaJt_(b.biayaOperasional) + '</td>'
+            + '<td style="' + td + oaNegCls_(b.labaBersih) + '">' + oaJt_(b.labaBersih) + '</td><td style="' + td + oaNegCls_(b.nmPct) + '">' + oaPct_(b.nmPct) + '</td><td style="' + td + (b.pctTarget !== null && b.pctTarget !== undefined && b.pctTarget < 100 ? ' color:var(--danger);' : '') + '">' + (b.pctTarget === null || b.pctTarget === undefined ? '–' : oaPct_(b.pctTarget)) + '</td></tr>').join('')
+          + '</tbody></table></div>';
+        // pos biaya terbesar
+        if (sm.posBiaya && sm.posBiaya.length) {
+          body += '<div style="font-size:12.5px; font-weight:700; margin:12px 0 4px;">Pos Pengeluaran Terbesar <span class="faint" style="font-weight:400; font-size:10.5px;">(' + escapeHTML(oaMonthShort_(rp.dari)) + '–' + escapeHTML(oaMonthShort_(rp.sampai)) + ', Rp juta)</span></div>'
+            + '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch;"><table data-oa-table="pos" style="border-collapse:collapse; width:100%; font-size:11.5px; min-width:520px;"><thead><tr>'
+            + '<th style="' + th + ' text-align:left;">Pos</th><th style="' + th + '">Total</th><th style="' + th + '">% Omzet</th><th style="' + th + '">% Biaya</th><th style="' + th + '">Rata²/bln</th><th style="' + th + '">Bln terakhir</th></tr></thead><tbody>'
+            + sm.posBiaya.slice(0, 10).map(p => '<tr><td style="' + td + ' text-align:left;"><b>' + escapeHTML(p.nama) + '</b> <span class="faint" style="font-size:10px;">' + escapeHTML(p.jenis) + '</span></td>'
+              + '<td style="' + td + '">' + oaJt_(p.total) + '</td><td style="' + td + '">' + oaPct_(p.pctOmzet) + '</td><td style="' + td + '">' + oaPct_(p.pctBiaya) + '</td><td style="' + td + '">' + oaJt_(p.rataPerBulan) + '</td>'
+              + '<td style="' + td + ((p.vsRataPct !== null && p.vsRataPct >= 50 && p.bulanTerakhir - p.rataPerBulan >= 1000000) ? ' color:var(--danger); font-weight:600;' : '') + '">' + oaJt_(p.bulanTerakhir) + (p.vsRataPct !== null ? ' <span class="faint" style="font-size:10px;">(' + (p.vsRataPct > 0 ? '+' : '') + String(Math.round(p.vsRataPct)) + '%)</span>' : '') + '</td></tr>').join('')
+            + '</tbody></table></div>';
+        }
+        // anomali
+        const an = sm.anomali || [];
+        body += '<div style="font-size:12.5px; font-weight:700; margin:12px 0 4px;">Anomali Terdeteksi <span class="faint" style="font-weight:400; font-size:10.5px;">(aturan tetap, bukan AI)</span></div>';
+        if (!an.length) body += '<div class="faint" style="font-size:12px;">Tidak ada anomali yang melewati ambang.</div>';
+        else body += an.slice(0, 15).map(a => '<div style="padding:5px 0; border-top:1px dashed var(--line); font-size:12px; line-height:1.45;"><span class="pd-badge ' + (a.severity === 'tinggi' ? 'pd-late' : 'pd-soon') + '">' + (a.severity === 'tinggi' ? '🔴' : '🟠') + ' ' + escapeHTML(a.jenis) + '</span> <b>' + escapeHTML(oaMonthShort_(a.bulan)) + '</b> — ' + escapeHTML(a.pesan) + '</div>').join('')
+          + (an.length > 15 ? '<div class="faint" style="font-size:11px; margin-top:4px;">+' + (an.length - 15) + ' anomali lain (pilih periode lebih pendek).</div>' : '');
+        body += '<details style="margin-top:8px;"><summary class="faint" style="font-size:11px; cursor:pointer;">Catatan perhitungan</summary><div class="faint" style="font-size:11px; line-height:1.5; margin-top:4px;">' + (sm.catatan || []).map(c => '• ' + escapeHTML(c)).join('<br>') + '</div></details>';
+        body += oaAiBlockHTML_(d);
+      }
+    }
+  }
+  return '<div class="section-title">Analisis Keuangan &amp; Rekomendasi AI</div>'
+    + '<div class="card">'
+    + '<button class="btn btn-ghost btn-sm" data-action="oa-toggle" style="width:100%; text-align:left; font-weight:700;">'
+    + (st.open ? '▼' : '▶') + ' 📊 Rasio, tren &amp; rekomendasi AI <span class="faint" style="font-weight:400; font-size:11px; white-space:nowrap;">· hanya Owner</span></button>'
+    + body + '</div>';
+}
+
 /* ---------- REKAP FOLLOW UP: kapan di-follow up & hasilnya (BARU 2026-12-01) ----------
    - pnRekap: Piutang (Penagihan_Log)  -> backend getPenagihanRekap
    - fuReport: Follow Up Klien (Followup_Log) -> backend getFollowupReport
@@ -7900,6 +8094,20 @@ document.addEventListener('click', function(e){
     const st = state.fuReport;
     st.range = el.dataset.range || '30';
     rkLoad_(st, 'getFollowupReport');
+  }
+  else if (el.dataset.action === 'oa-toggle'){
+    const st = state.oaFin;
+    st.open = !st.open;
+    if (st.open && !st.data && !st.loading) oaLoad_(); else render();
+  }
+  else if (el.dataset.action === 'oa-range'){
+    const st = state.oaFin;
+    st.bulan = el.dataset.range || '12';
+    st.aiError = null; st.aiNote = null;
+    oaLoad_();
+  }
+  else if (el.dataset.action === 'oa-generate'){
+    oaGenerate_();
   }
   else if (el.dataset.action === 'set-piutang-deadline-filter'){
     state.piutangDeadlineFilter = el.dataset.filter || 'all';
