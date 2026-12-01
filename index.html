@@ -4345,7 +4345,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
-const UI_HTML_VERSION = '2026-12-02 analisis-keuangan+target';
+const UI_HTML_VERSION = '2026-12-02 analisis-keuangan+target-laba2';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -4396,14 +4396,18 @@ function oaTargetHTML_(sm){
   const th = 'padding:4px 6px; text-align:right; white-space:nowrap; font-size:10.5px; color:var(--ink-faint); font-weight:600; border-bottom:1px solid var(--line);';
   const td = 'padding:4px 6px; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; border-bottom:1px dashed var(--line); font-size:11.5px;';
   const gap = g.selisihBulanTerakhir;
+  const t10 = (g.targetLaba || []).find(x => x.nmPct === 10);
+  const mx = g.matriksMargin;
   let html = '<div style="margin:12px 0; padding:10px 12px; border-radius:12px; border:1px solid var(--accent); background:var(--accent-soft);">'
-    + '<div style="font-size:13px; font-weight:700;">🎯 Target Omzet per Bulan (Break-Even)</div>'
-    + '<div class="faint" style="font-size:10.5px; margin:2px 0 8px;">Biaya bulanan ÷ margin kotor ' + oaPct_(g.gmPct) + ' (HPP ' + oaPct_(g.hppPct) + ') · dasar ' + g.jumlahBulan + ' bulan lengkap (' + escapeHTML(oaMonthShort_(g.dari)) + '–' + escapeHTML(oaMonthShort_(g.sampai)) + ')</div>'
-    + '<div style="display:flex; flex-wrap:wrap; gap:8px;">'
-    +   '<div style="flex:1 1 46%; min-width:130px;"><div class="faint" style="font-size:10.5px;">Impas realistis (semua biaya operasional)</div><div style="font-size:19px; font-weight:800;">' + fmtRupiah(g.omzetImpasRealistis) + '</div><div class="faint" style="font-size:10.5px;">≈ ' + fmtRupiah(g.perMinggu) + '/minggu · ' + fmtRupiah(g.perHari) + '/hari</div></div>'
-    +   '<div style="flex:1 1 46%; min-width:130px;"><div class="faint" style="font-size:10.5px;">Impas biaya tetap saja</div><div style="font-size:19px; font-weight:800;">' + fmtRupiah(g.omzetImpasTetap) + '</div><div class="faint" style="font-size:10.5px;">biaya tetap ' + fmtRupiah(g.totalBiayaTetap) + '/bln</div></div>'
-    + '</div>'
-    + '<div style="font-size:12px; margin-top:8px; line-height:1.5;">Omzet ' + escapeHTML(oaMonthShort_(g.bulanTerakhir)) + ' <b>' + fmtRupiah(g.omzetBulanTerakhir) + '</b> = <b style="' + (gap < 0 ? 'color:var(--danger);' : '') + '">' + (g.pctBulanTerakhir === null ? '–' : oaPct_(g.pctBulanTerakhir)) + '</b> dari target (' + (gap >= 0 ? 'lebih ' : 'kurang ') + fmtRupiah(Math.abs(gap)) + '). Rata-rata 3 bulan terakhir <b>' + fmtRupiah(g.rataOmzet3Bulan) + '</b> (' + (g.pctRata3Bulan === null ? '–' : oaPct_(g.pctRata3Bulan)) + ' dari target); di atas target <b>' + g.bulanTercapai3 + ' dari ' + g.jumlahBulan3 + '</b> bulan terakhir.</div>'
+    + '<div style="font-size:13px; font-weight:700;">🎯 Target Omzet per Bulan</div>'
+    + '<div class="faint" style="font-size:10.5px; margin:2px 0 6px;">Biaya bulanan Rp ' + oaJt_(g.biayaRealistis) + ' jt ÷ (margin kotor ' + oaPct_(g.gmPct) + ' − laba bersih yang diinginkan) · dasar ' + g.jumlahBulan + ' bulan lengkap (' + escapeHTML(oaMonthShort_(g.dari)) + '–' + escapeHTML(oaMonthShort_(g.sampai)) + ')</div>'
+    + '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch;"><table data-oa-table="level" style="border-collapse:collapse; width:100%;"><thead><tr>'
+    + '<th style="' + th + ' text-align:left;">Target</th><th style="' + th + '">Omzet/bln</th><th style="' + th + '">/minggu</th><th style="' + th + '">Laba/bln</th></tr></thead><tbody>'
+    + (g.targetLaba || []).map(t => '<tr><td style="' + td + ' text-align:left; white-space:normal; line-height:1.25;"><b>' + (t.nmPct === 0 ? 'Impas (laba Rp 0)' : 'Laba bersih ' + t.nmPct + '%') + '</b></td><td style="' + td + ' font-weight:700;">' + fmtRupiah(t.omzet) + '</td><td style="' + td + '">' + oaJt_(t.perMinggu) + ' jt</td><td style="' + td + '">' + (t.labaBersih === 0 ? '–' : oaJt_(t.labaBersih) + ' jt') + '</td></tr>').join('')
+    + '</tbody></table></div>'
+    + '<div class="faint" style="font-size:11px; margin-top:6px; line-height:1.45;">Impas = tidak rugi, <b>belum ada margin</b>. Batas minimum bila hanya biaya tetap yang dihitung: ' + fmtRupiah(g.omzetImpasTetap) + '/bln (biaya tetap ' + fmtRupiah(g.totalBiayaTetap) + '/bln).</div>'
+    + '<div style="font-size:12px; margin-top:8px; line-height:1.5;">Omzet ' + escapeHTML(oaMonthShort_(g.bulanTerakhir)) + ' <b>' + fmtRupiah(g.omzetBulanTerakhir) + '</b> = <b style="' + (gap < 0 ? 'color:var(--danger);' : '') + '">' + (g.pctBulanTerakhir === null ? '–' : oaPct_(g.pctBulanTerakhir)) + '</b> dari titik impas (' + (gap >= 0 ? 'lebih ' : 'kurang ') + fmtRupiah(Math.abs(gap)) + '). Rata-rata 3 bulan terakhir <b>' + fmtRupiah(g.rataOmzet3Bulan) + '</b> (' + (g.pctRata3Bulan === null ? '–' : oaPct_(g.pctRata3Bulan)) + ' dari impas); di atas impas <b>' + g.bulanTercapai3 + ' dari ' + g.jumlahBulan3 + '</b> bulan terakhir.</div>'
+    + (t10 && mx ? '<div style="font-size:12px; margin-top:6px; line-height:1.5;">💡 Margin kotor ' + oaPct_(g.gmPct) + ' terlalu tipis untuk laba berarti. Laba bersih 10% butuh omzet <b>' + fmtRupiah(t10.omzet) + '</b>' + (mx.omzet[2][2] ? '; bila margin kotor naik ke ' + oaPct_(mx.gmPct[2]) + ' (HPP turun ' + '6 poin), cukup <b>' + fmtRupiah(mx.omzet[2][2]) + '</b>' : '') + '.</div>' : '')
     + '</div>';
   // rincian biaya
   html += '<div style="font-size:12.5px; font-weight:700; margin:8px 0 4px;">Estimasi Biaya Bulanan <span class="faint" style="font-weight:400; font-size:10.5px;">(Rp juta)</span></div>'
@@ -4413,6 +4417,7 @@ function oaTargetHTML_(sm){
     + '<tr><td style="' + td + ' text-align:left; font-weight:700;">Total biaya tetap</td><td style="' + td + ' font-weight:700;">' + oaJt_(g.totalBiayaTetap) + '</td><td style="' + td + '"></td><td style="' + td + '"></td></tr>'
     + '<tr><td style="' + td + ' text-align:left;">Biaya lain tidak rutin</td><td style="' + td + '">' + oaJt_(g.biayaLainRataRata) + '</td><td style="' + td + '"></td><td style="' + td + ' text-align:left; color:var(--ink-faint); font-size:10.5px;">komisi, perbaikan, sample, dll. (rata-rata)</td></tr>'
     + '<tr><td style="' + td + ' text-align:left; font-weight:700;">Total realistis</td><td style="' + td + ' font-weight:700;">' + oaJt_(g.biayaRealistis) + '</td><td style="' + td + '"></td><td style="' + td + '"></td></tr>'
+    + (g.dikecualikan || []).map(d => '<tr data-oa-excluded="1"><td style="' + td + ' text-align:left; color:var(--ink-faint); white-space:normal; line-height:1.25;">' + escapeHTML(d.label) + ' <i>(tidak dihitung)</i></td><td style="' + td + ' color:var(--ink-faint);">–</td><td style="' + td + ' color:var(--ink-faint);">' + (d.bulanTerakhir ? oaJt_(d.bulanTerakhir) : '–') + '</td><td style="' + td + ' text-align:left; color:var(--ink-faint); font-size:10.5px;">sekali-jalan (info Owner), total ' + oaJt_(d.totalPeriode) + ' jt</td></tr>').join('')
     + '</tbody></table></div>';
   // rincian gaji tetap + pembanding median GL
   if (g.gaji) {
@@ -4423,13 +4428,15 @@ function oaTargetHTML_(sm){
       + '<div class="faint" style="margin-top:4px; font-size:10.5px;">Sumber: kolom Gaji di sheet Employees (staff yang baru masuk ikut terhitung). Pembanding: median pembayaran gaji di GL pada periode ini ' + fmtRupiah(gj.medianGL) + ' (hanya mencerminkan staff yang sudah dibayar sejak awal); tercatat bulan terakhir ' + fmtRupiah(gj.bulanTerakhirGL) + '. Gaji canvaser diprorata di slip, jadi pengeluaran nyata bisa sedikit di bawah angka ini.</div>'
       + '</div></details>';
   }
-  // target laba + sensitivitas
-  html += '<div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:10px;">'
-    + '<div style="flex:1 1 200px; min-width:200px;"><div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Kalau mau laba bersih…</div>'
-    + '<table style="border-collapse:collapse; width:100%;"><tbody>' + g.targetLaba.map(t => '<tr><td style="' + td + ' text-align:left;">' + (t.labaBersih === 0 ? 'Impas (Rp 0)' : fmtRupiah(t.labaBersih)) + '</td><td style="' + td + '"><b>' + fmtRupiah(t.omzet) + '</b>/bln</td></tr>').join('') + '</tbody></table></div>'
-    + '<div style="flex:1 1 200px; min-width:200px;"><div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Kalau margin kotor berubah…</div>'
-    + '<table style="border-collapse:collapse; width:100%;"><tbody>' + g.sensitivitasMargin.map(x => '<tr><td style="' + td + ' text-align:left;' + (x.aktual ? ' font-weight:700;' : '') + '">GM ' + oaPct_(x.gmPct) + (x.aktual ? ' (sekarang)' : '') + '</td><td style="' + td + (x.aktual ? ' font-weight:700;' : '') + '">impas ' + fmtRupiah(x.omzetImpas) + '</td></tr>').join('') + '</tbody></table></div>'
-    + '</div>'
+  // matriks: margin kotor x laba bersih
+  if (mx) {
+    html += '<div style="font-size:12.5px; font-weight:700; margin:10px 0 4px;">Omzet target jika margin kotor naik <span class="faint" style="font-weight:400; font-size:10.5px;">(Rp juta/bulan)</span></div>'
+      + '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch;"><table data-oa-table="matriks" style="border-collapse:collapse; width:100%; min-width:340px;"><thead><tr>'
+      + '<th style="' + th + ' text-align:left;">Margin kotor</th>' + mx.nmPct.map(n => '<th style="' + th + '">' + (n === 0 ? 'Impas' : 'Laba ' + n + '%') + '</th>').join('') + '</tr></thead><tbody>'
+      + mx.gmPct.map((gv, i) => '<tr><td style="' + td + ' text-align:left;' + (i === 0 ? ' font-weight:700;' : '') + '">' + oaPct_(gv) + (i === 0 ? ' (sekarang)' : ' (+' + (i * 3) + ' poin)') + '</td>' + mx.omzet[i].map(v => '<td style="' + td + (i === 0 ? ' font-weight:700;' : '') + '">' + (v === null ? '–' : oaJt_(v)) + '</td>').join('') + '</tr>').join('')
+      + '</tbody></table></div>';
+  }
+  html += ''
     + (g.penghematanPerPoinMargin ? '<div class="faint" style="font-size:11px; margin-top:6px;">Tiap margin kotor naik 1 poin (mis. HPP turun 1 poin dari omzet), target omzet turun ± <b>' + fmtRupiah(g.penghematanPerPoinMargin) + '</b>/bulan.</div>' : '')
     + '<details style="margin-top:6px;"><summary class="faint" style="font-size:11px; cursor:pointer;">Cara hitung target</summary><div class="faint" style="font-size:11px; line-height:1.5; margin-top:4px;">' + (g.catatan || []).map(c => '• ' + escapeHTML(c)).join('<br>') + '</div></details>';
   return html;
