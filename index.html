@@ -1032,6 +1032,9 @@ let state = {
   followupHistory: {},
   followupSaving: false,
   fuTerminatedOpen: false,
+  // BARU (2026-12-01): rekap follow up penagihan (Piutang) & report follow up klien -- dimuat saat dibuka
+  pnRekap: { open: false, range: '30', loading: false, error: null, data: null },
+  fuReport: { open: false, range: '30', loading: false, error: null, data: null },
   mnExpandedIds: [], // id notes yang lagi di-expand (baca selengkapnya)
 };
 
@@ -3570,12 +3573,14 @@ function followupSectionHTML(){
       </div>
       ${f.terminatedCount > 0 ? `<div class="faint" style="font-size:10.5px; margin-top:6px;">🚫 ${f.terminatedCount} klien Terminated tidak ikut dihitung dan tidak ditampilkan di daftar.</div>` : ''}
     </div>
+    ${fuReportSectionHTML_()}
     <div class="card">
       ${f.customers.length === 0 ? `<div class="faint" style="font-size:12px;">Belum ada data customer.</div>` : f.customers.map(c => `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line);">
           <div style="min-width:0;">
             <div style="font-size:12.5px; font-weight:600;">${escapeHTML(c.customerName)}</div>
-            <div class="faint" style="font-size:10.5px;">${c.sudahFollowup ? '✅ Terakhir: ' + escapeHTML(String(c.lastFollowupDate)) : '⚠ Belum pernah di-follow up'} ${fuBadgeHTML_(c.lastStatus)}</div>
+            <div class="faint" style="font-size:10.5px;">${c.sudahFollowup ? '✅ Terakhir: ' + escapeHTML(rkFmtDate_(c.lastFollowupDate)) + (rkAgoText_(c.lastFollowupDate) ? ' (' + escapeHTML(rkAgoText_(c.lastFollowupDate)) + ')' : '') + (c.lastOleh ? ' · oleh ' + escapeHTML(c.lastOleh) : '') : '⚠ Belum pernah di-follow up'} ${fuBadgeHTML_(c.lastStatus)}</div>
+            ${c.lastHasil ? `<div style="font-size:11px; margin-top:2px;" title="${escapeHTML(c.lastHasil)}">“${escapeHTML(rkClip_(c.lastHasil, 160))}”</div>` : ''}
           </div>
           <button class="btn btn-ghost btn-sm" data-action="open-followup-modal" data-customer="${escapeHTML(c.customerName)}" data-sales="${escapeHTML(c.salesName)}" style="padding:3px 10px; font-size:10.5px; flex-shrink:0;">
             📞 Follow Up
@@ -4327,6 +4332,119 @@ function pnFollowupLineHTML_(c, ready){
     + '<div style="margin-top:3px;">' + pnJanjiBadgeHTML_(f.janjiBayar) + '</div>'
     + '</div>';
 }
+/* ---------- REKAP FOLLOW UP: kapan di-follow up & hasilnya (BARU 2026-12-01) ----------
+   - pnRekap: Piutang (Penagihan_Log)  -> backend getPenagihanRekap
+   - fuReport: Follow Up Klien (Followup_Log) -> backend getFollowupReport
+   Dimuat saat kartunya dibuka / periode diganti; hanya baca. */
+const RK_RANGES = [['7', '7 hari'], ['30', '30 hari'], ['month', 'Bulan ini'], ['all', 'Semua']];
+function rkKey_(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function rkRangeToDates_(r){
+  const today = pdTodayKey_();
+  if (r === 'all') return { dari: '', sampai: '' };
+  if (r === 'month') return { dari: today.slice(0, 8) + '01', sampai: today };
+  const n = Number(r) || 30;
+  const d = new Date(); d.setDate(d.getDate() - (n - 1));
+  return { dari: rkKey_(d), sampai: today };
+}
+function rkIsKey_(k){ return /^\d{4}-\d{2}-\d{2}$/.test(String(k || '')); }
+function rkFmtDate_(k){ return rkIsKey_(k) ? pdFmtKey_(k) : String(k || '-'); }
+function rkAgoText_(k){
+  if (!rkIsKey_(k)) return '';
+  const d = pdDayDiff_(pdTodayKey_(), k);
+  return d <= 0 ? 'hari ini' : d + ' hari lalu';
+}
+function rkClip_(t, n){ t = String(t || ''); return t.length > n ? t.slice(0, n) + '…' : t; }
+function rkRangeButtonsHTML_(current, action){
+  return '<div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0;">' + RK_RANGES.map(r =>
+    '<button class="btn btn-sm ' + (current === r[0] ? 'btn-primary' : 'btn-ghost') + '" data-action="' + action + '" data-range="' + r[0] + '" style="font-size:11.5px; padding:5px 9px;">' + r[1] + '</button>'
+  ).join('') + '</div>';
+}
+function rkLoad_(st, action, extra){
+  st.loading = true; st.error = null; render();
+  const r = rkRangeToDates_(st.range);
+  apiCall(action, Object.assign({ requestingUserId: state.currentUser, dari: r.dari, sampai: r.sampai }, extra || {})).then(res => {
+    st.loading = false;
+    if (res && res.success) { st.data = res; } else { st.error = (res && res.error) || 'Gagal memuat data'; }
+    render();
+  }).catch(err => { st.loading = false; st.error = (err && err.message) || 'Gagal memuat data'; render(); });
+}
+function rkPenagihanJanjiHTML_(r){
+  if (!r.janjiBayar) return '';
+  if (r.janjiBerlaku) return pnJanjiBadgeHTML_(r.janjiBayar);
+  return '<span class="pd-badge pd-none">🤝 Janji bayar ' + escapeHTML(rkFmtDate_(r.janjiBayar)) + ' · sudah digantikan follow up berikutnya</span>';
+}
+function pnRekapSectionHTML_(raw){
+  const st = state.pnRekap;
+  const ready = raw && raw.followupReady === true;
+  const belum = [];
+  if (ready) ((raw && raw.salesList) || []).forEach(s => (s.customers || []).forEach(c => { if (!c.followup) belum.push(c.customerName + ' (' + s.salesName + ')'); }));
+  let body = '';
+  if (st.open) {
+    body += rkRangeButtonsHTML_(st.range, 'pn-rekap-range');
+    if (st.loading) body += '<div class="faint" style="font-size:12px;">⏳ Memuat rekap…</div>';
+    else if (st.error) body += '<div style="font-size:12px; color:var(--danger);">⚠ ' + escapeHTML(st.error) + ' <button class="btn btn-ghost btn-sm" data-action="pn-rekap-range" data-range="' + escapeHTML(st.range) + '" style="padding:2px 8px; font-size:11px;">🔄 Coba lagi</button></div>';
+    else if (!st.data) body += '<button class="btn btn-primary btn-sm" data-action="pn-rekap-range" data-range="' + escapeHTML(st.range) + '">🔄 Muat rekap</button>';
+    else {
+      const d = st.data, rg = d.ringkasan || {};
+      body += '<div class="faint" style="font-size:11px; margin-bottom:6px;"><b>' + (rg.jumlahFollowup || 0) + '</b> follow up · <b>' + (rg.jumlahCustomer || 0) + '</b> customer · <b>' + (rg.denganJanjiBayar || 0) + '</b> dengan janji bayar'
+        + (d.truncated ? ' · menampilkan 500 terbaru' : '') + '</div>';
+      body += d.rows.length === 0 ? '<div class="faint" style="font-size:12px;">Belum ada follow up penagihan di periode ini.</div>' : d.rows.map(r => `
+        <div style="padding:8px 0; border-top:1px dashed var(--line);">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:baseline;">
+            <div style="font-size:12.5px; font-weight:600; min-width:0;">${escapeHTML(r.customerName)}${r.salesName ? ' <span class="faint" style="font-weight:400; font-size:10.5px;">(' + escapeHTML(r.salesName) + ')</span>' : ''}</div>
+            <div class="faint" style="font-size:10.5px; flex-shrink:0;">${escapeHTML(rkFmtDate_(r.tanggal))}</div>
+          </div>
+          <div style="font-size:11.5px; margin-top:3px; white-space:pre-wrap;">“${escapeHTML(r.hasil || '-')}”</div>
+          <div class="faint" style="font-size:10.5px; margin-top:3px;">${r.namaPIC ? 'PIC ' + escapeHTML(r.namaPIC) + ' · ' : ''}dicatat ${escapeHTML(r.oleh || '-')}</div>
+          ${r.janjiBayar ? '<div style="margin-top:3px;">' + rkPenagihanJanjiHTML_(r) + '</div>' : ''}
+        </div>`).join('');
+    }
+    if (ready && belum.length) body += '<div style="margin-top:10px; padding:8px 10px; border-radius:8px; background:var(--warning-soft); color:var(--warning); font-size:11px;"><b>⚠ ' + belum.length + ' customer piutang belum pernah di-follow up:</b> ' + escapeHTML(belum.slice(0, 30).join(', ')) + (belum.length > 30 ? ' …' : '') + '</div>';
+  }
+  return `
+    <div class="card" style="margin-bottom:12px;">
+      <button class="btn btn-ghost btn-sm" data-action="pn-rekap-toggle" style="width:100%; text-align:left; font-weight:700;">
+        📒 Rekap Follow Up Penagihan (kapan & hasilnya) ${st.open ? '▲' : '▼'}
+      </button>
+      ${body}
+    </div>`;
+}
+function fuReportSectionHTML_(){
+  const st = state.fuReport;
+  let body = '';
+  if (st.open) {
+    body += rkRangeButtonsHTML_(st.range, 'fu-report-range');
+    if (st.loading) body += '<div class="faint" style="font-size:12px;">⏳ Memuat report…</div>';
+    else if (st.error) body += '<div style="font-size:12px; color:var(--danger);">⚠ ' + escapeHTML(st.error) + ' <button class="btn btn-ghost btn-sm" data-action="fu-report-range" data-range="' + escapeHTML(st.range) + '" style="padding:2px 8px; font-size:11px;">🔄 Coba lagi</button></div>';
+    else if (!st.data) body += '<button class="btn btn-primary btn-sm" data-action="fu-report-range" data-range="' + escapeHTML(st.range) + '">🔄 Muat report</button>';
+    else {
+      const d = st.data, rg = d.ringkasan || {};
+      const per = rg.perStatus || {};
+      body += '<div class="faint" style="font-size:11px; margin-bottom:6px;"><b>' + (rg.jumlahFollowup || 0) + '</b> follow up · <b>' + (rg.jumlahCustomer || 0) + '</b> customer'
+        + (d.truncated ? ' · menampilkan 500 terbaru' : '') + '</div>';
+      body += '<div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">' + Object.keys(per).map(k => fuBadgeHTML_(k === '(tanpa status)' ? '' : k) + '<span class="faint" style="font-size:10.5px; margin-right:6px;">' + escapeHTML(k === '(tanpa status)' ? 'tanpa status' : '') + ' ×' + per[k] + '</span>').join('') + '</div>';
+      body += d.rows.length === 0 ? '<div class="faint" style="font-size:12px;">Belum ada follow up di periode ini.</div>' : d.rows.map(r => `
+        <div style="padding:8px 0; border-top:1px dashed var(--line);">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:baseline;">
+            <div style="font-size:12.5px; font-weight:600; min-width:0;">${escapeHTML(r.customerName)}${r.salesName ? ' <span class="faint" style="font-weight:400; font-size:10.5px;">(' + escapeHTML(r.salesName) + ')</span>' : ''}</div>
+            <div class="faint" style="font-size:10.5px; flex-shrink:0;">${escapeHTML(rkFmtDate_(r.tanggal))}</div>
+          </div>
+          <div style="margin-top:3px;">${fuBadgeHTML_(r.status)}</div>
+          <div style="font-size:11.5px; margin-top:3px; white-space:pre-wrap;">“${escapeHTML(r.hasil || '-')}”</div>
+          ${r.alasanTerminate ? '<div style="font-size:11px; margin-top:2px;"><b>Alasan terminate:</b> ' + escapeHTML(r.alasanTerminate) + '</div>' : ''}
+          <div class="faint" style="font-size:10.5px; margin-top:3px;">dicatat ${escapeHTML(r.oleh || '-')}</div>
+        </div>`).join('');
+    }
+  }
+  return `
+    <div class="card" style="margin-bottom:12px;">
+      <button class="btn btn-ghost btn-sm" data-action="fu-report-toggle" style="width:100%; text-align:left; font-weight:700;">
+        📊 Report Follow Up (kapan & hasilnya) ${st.open ? '▲' : '▼'}
+      </button>
+      ${body}
+    </div>`;
+}
+
 // Isian form Catat Penagihan -> draft (tahan digambar ulang) + batas minimal tanggal janji bayar.
 function pnSetDraft_(field, value){
   const pm = state.penagihanModal;
@@ -5106,6 +5224,13 @@ function qfinDashboardHTML(){
           </div>
           <div class="faint" style="font-size:10.5px; margin-bottom:8px;">Hitungan per invoice. Deadline diambil dari jatuh tempo invoice, atau diatur manual lewat tombol 📅 (invoice tanpa jatuh tempo tampil sebagai "Belum ada deadline").</div>
         `}
+        ${piutangPerSalesRaw.followupReady !== true ? `
+          <div class="faint" style="font-size:11px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--warning-soft); color:var(--warning);">
+            ${piutangPerSalesRaw.followupReady === false
+              ? '⚠ Follow up terakhir & janji bayar gagal dibaca: ' + escapeHTML(piutangPerSalesRaw.followupError || 'sebab tidak diketahui')
+              : '⚠ Follow up terakhir & janji bayar belum tampil: deploy versi baru 08_QFinance.gs dan 17_PenagihanFollowup.gs di Apps Script.'}
+          </div>
+        ` : ''}
         ${pdSalesView.map(v => {
           const s = v.s;
           const key = 'qfin-piutang-sales-' + s.salesName;
@@ -5154,8 +5279,9 @@ function qfinDashboardHTML(){
           </div>
         `; }).join('')}
       `}
-      <div class="muted" style="font-size:10.5px; margin-top:10px;">Blok mengambang "PIUTANG PER SALES" di sheet Hutang_Piutang -- dibaca lewat penanda kolom, bukan posisi baris tetap, jadi tetap akurat walau baris bergeser.</div>
+      <div class="muted" style="font-size:10.5px; margin-top:10px;">Blok mengambang "PIUTANG PER SALES" di sheet Hutang_Piutang -- dibaca lewat penanda kolom, bukan posisi baris tetap, jadi tetap akurat walau baris bergeser. Versi script QFinance: ${escapeHTML(d._version || 'LAMA (belum ada info versi)')}.</div>
     </div>
+    ${piutangPerSales.available ? pnRekapSectionHTML_({ followupReady: piutangPerSalesRaw.followupReady, salesList: piutangPerSales.salesList }) : ''}
   `;
 
   const stockDiag = d.stockDiag || { sheetFound: false, totalRowsInSheet: 0, expectedColumnsMissing: [], headerColumnsFound: [] };
@@ -7644,6 +7770,8 @@ document.addEventListener('click', function(e){
         showToast(result.message || 'Catatan follow up tersimpan');
         state.penagihanModal = { open: false, customerName: null, salesName: null };
         delete state.penagihanHistory[customerName]; // paksa reload riwayat kali berikutnya dibuka
+        state.pnRekap.data = null; // rekap perlu dimuat ulang (ada follow up baru)
+        if (state.pnRekap.open) rkLoad_(state.pnRekap, 'getPenagihanRekap');
         refreshQFinQuiet_(); // supaya "follow up terakhir" & janji bayar di daftar langsung ikut berubah
       } else {
         showToast('Gagal: ' + ((result && result.error) || 'coba lagi'));
@@ -7704,6 +7832,8 @@ document.addEventListener('click', function(e){
         showToast(result.message || 'Catatan follow up tersimpan');
         state.followupModal = { open: false, customerName: null, salesName: null };
         delete state.followupHistory[customerName];
+        state.fuReport.data = null; // report perlu dimuat ulang (ada follow up baru)
+        if (state.fuReport.open) rkLoad_(state.fuReport, 'getFollowupReport');
         state.followupData = null; // paksa reload statistik
         fetchFollowupData();
       } else {
@@ -7750,6 +7880,26 @@ document.addEventListener('click', function(e){
       showToast('Gagal: ' + (err.message || 'coba lagi'));
       render();
     });
+  }
+  else if (el.dataset.action === 'pn-rekap-toggle'){
+    const st = state.pnRekap;
+    st.open = !st.open;
+    if (st.open && !st.data && !st.loading) rkLoad_(st, 'getPenagihanRekap'); else render();
+  }
+  else if (el.dataset.action === 'pn-rekap-range'){
+    const st = state.pnRekap;
+    st.range = el.dataset.range || '30';
+    rkLoad_(st, 'getPenagihanRekap');
+  }
+  else if (el.dataset.action === 'fu-report-toggle'){
+    const st = state.fuReport;
+    st.open = !st.open;
+    if (st.open && !st.data && !st.loading) rkLoad_(st, 'getFollowupReport'); else render();
+  }
+  else if (el.dataset.action === 'fu-report-range'){
+    const st = state.fuReport;
+    st.range = el.dataset.range || '30';
+    rkLoad_(st, 'getFollowupReport');
   }
   else if (el.dataset.action === 'set-piutang-deadline-filter'){
     state.piutangDeadlineFilter = el.dataset.filter || 'all';
