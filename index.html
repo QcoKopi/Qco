@@ -2077,6 +2077,8 @@ function qtaskSettingsHTML(){
       </div>
     </div>
 
+    ${emp.role==='owner' ? oaSectionHTML_() : ''}
+
     ${emp.role==='owner' ? `
     <div class="section-title">👥 Manajemen Staff</div>
     <div class="card">
@@ -2528,13 +2530,15 @@ function qtaskSettingsHTML(){
         ${syncPillHTML()}
       </div>
       <div class="settings-row">
+        <span>Versi tampilan (HTML)</span>
+        <span class="mono muted" style="font-size:12px;">${UI_HTML_VERSION}</span>
+      </div>
+      <div class="settings-row">
         <span>Terakhir sync</span>
         <span class="mono muted" style="font-size:12px;">${state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleTimeString('id-ID') : '-'}</span>
       </div>
       <button class="btn btn-ghost btn-block" style="margin-top:8px;" data-action="manual-sync">🔄 Refresh Data</button>
     </div>
-
-    ${emp.role==='owner' ? oaSectionHTML_() : ''}
 
     ${emp.role==='owner' ? `
     <div class="section-title">Data Mentah</div>
@@ -4341,6 +4345,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
+const UI_HTML_VERSION = '2026-12-02 analisis-keuangan+target';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -4519,7 +4524,7 @@ function oaSectionHTML_(){
       }
     }
   }
-  return '<div class="section-title">Analisis Keuangan &amp; Rekomendasi AI</div>'
+  return '<div class="section-title">📊 Analisis Keuangan &amp; Rekomendasi AI</div>'
     + '<div class="card">'
     + '<button class="btn btn-ghost btn-sm" data-action="oa-toggle" style="width:100%; text-align:left; font-weight:700;">'
     + (st.open ? '▼' : '▶') + ' 📊 Rasio, tren &amp; rekomendasi AI <span class="faint" style="font-weight:400; font-size:11px; white-space:nowrap;">· hanya Owner</span></button>'
