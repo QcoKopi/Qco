@@ -204,6 +204,20 @@
   .task-table td.col-progress{max-width:190px; color:var(--ink-soft); position:relative;}
   .task-table .cell-truncate{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;}
   .task-table td.col-progress .cell-truncate{padding-right:14px;}
+
+  /* ---------- Tabel Proyeksi GB (tab Stock QFinance, BARU 2026-12-10) ---------- */
+  .task-table.pgb-table{min-width:1180px; width:100%;}
+  .pgb-table th, .pgb-table td{white-space:nowrap;}
+  .pgb-table th.num, .pgb-table td.num{text-align:right; font-variant-numeric:tabular-nums;}
+  .pgb-table th.grp{text-align:center; border-bottom:1px solid var(--line);}
+  /* latar kolom menempel WAJIB buram: pakai --bg (var(--surface) tidak terdefinisi di file ini karena salah ketik lama '--bg:#F7F2EA;a' di :root) */
+  .pgb-table th.sticky, .pgb-table td.sticky{position:sticky; left:0; z-index:2; background:var(--bg); box-shadow:1px 0 0 var(--line);}
+  .pgb-table th.sticky{background:var(--surface-alt); z-index:3;}
+  .pgb-table th.sticky, .pgb-table td.sticky{width:132px; min-width:132px; max-width:132px;}
+  .pgb-table td.sticky{font-weight:600; white-space:normal; line-height:1.3;}
+  .pgb-table tr.pgb-total td{background:var(--surface-alt); font-weight:700; border-top:2px solid var(--line);}
+  .pgb-table .pgb-zero{color:var(--ink-faint);}
+  .pgb-pill{display:inline-block; border-radius:99px; padding:1px 8px; font-size:10.5px; font-weight:700; background:var(--warning-soft); color:var(--warning);}
   .task-table .chev{position:absolute; right:8px; top:9px; color:var(--ink-faint); font-size:12px;}
   .task-detail-row td{background:var(--surface-alt); padding:14px 12px; border-top:none;}
 
@@ -4345,7 +4359,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
-const UI_HTML_VERSION = '2026-12-02 analisis-keuangan+target-laba2';
+const UI_HTML_VERSION = '2026-12-10 proyeksi-gb-stock+analisis-keuangan';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -4422,10 +4436,10 @@ function oaTargetHTML_(sm){
   // rincian gaji tetap + pembanding median GL
   if (g.gaji) {
     const gj = g.gaji;
-    html += '<details style="margin-top:6px;"><summary class="faint" style="font-size:11px; cursor:pointer;">Rincian gaji tetap (' + (gj.jumlahStaff || 0) + ' staff)</summary><div style="font-size:11.5px; line-height:1.6; margin-top:4px;">'
+    html += '<details style="margin-top:6px;"><summary class="faint" style="font-size:11px; cursor:pointer;">Rincian gaji tetap (' + (gj.jumlahStaff || 0) + ' orang, termasuk Owner)</summary><div style="font-size:11.5px; line-height:1.6; margin-top:4px;">'
       + (gj.rincian || []).map(r => '<div style="display:flex; justify-content:space-between; gap:8px;"><span>' + escapeHTML(r.nama) + '</span><span>' + fmtRupiah(r.gaji) + '</span></div>').join('')
       + (gj.dikecualikan || []).map(r => '<div class="faint" style="display:flex; justify-content:space-between; gap:8px;"><span>' + escapeHTML(r.nama) + ' <i>(' + escapeHTML(r.alasan) + ')</i></span><span>' + fmtRupiah(r.gaji) + '</span></div>').join('')
-      + '<div class="faint" style="margin-top:4px; font-size:10.5px;">Sumber: kolom Gaji di sheet Employees (staff yang baru masuk ikut terhitung). Pembanding: median pembayaran gaji di GL pada periode ini ' + fmtRupiah(gj.medianGL) + ' (hanya mencerminkan staff yang sudah dibayar sejak awal); tercatat bulan terakhir ' + fmtRupiah(gj.bulanTerakhirGL) + '. Gaji canvaser diprorata di slip, jadi pengeluaran nyata bisa sedikit di bawah angka ini.</div>'
+      + '<div class="faint" style="margin-top:4px; font-size:10.5px;">Sumber: kolom Gaji di sheet Employees (termasuk Owner; staff yang baru masuk ikut terhitung). Pembanding: median pembayaran gaji di GL pada periode ini ' + fmtRupiah(gj.medianGL) + ' (hanya mencerminkan staff yang sudah dibayar sejak awal); tercatat bulan terakhir ' + fmtRupiah(gj.bulanTerakhirGL) + '. Gaji canvaser diprorata di slip, jadi pengeluaran nyata bisa sedikit di bawah angka ini.</div>'
       + '</div></details>';
   }
   // matriks: margin kotor x laba bersih
@@ -4958,6 +4972,148 @@ async function savePayrollRates(){
     showToast('Gagal menyimpan: ' + (e.message || 'Coba lagi'));
   }
   render();
+}
+
+/* ============================================================
+   PROYEKSI GREEN BEAN di tab Stock QFinance (BARU 2026-12-10)
+   Sumber: sheet "ProyeksiGB" lewat qfin_getDashboard() -> d.proyeksiGB {rows,total}
+   dan d.proyeksiDiag (lihat 08_QFinance.gs, bagian 3b). HANYA TAMPIL -- tidak ada
+   angka yang dihitung ulang di sini; semua nilai apa adanya dari sheet.
+   Sel di sheet bisa angka, teks ("BELUM ADA HARGA", "-") atau kosong (null).
+   Kartu TERBUKA secara default: kunci toggle dibalik ('...-closed') supaya default-nya
+   terbuka tanpa menambah handler baru (toggle-qfin membalik state.expanded[key]).
+   ============================================================ */
+function pgbNum_(v, dec){
+  if (v === null || v === undefined || v === '') return '-';
+  if (typeof v === 'number') return v.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return escapeHTML(String(v));
+}
+function pgbKg_(v){
+  const t = pgbNum_(v, 1);
+  return (typeof v === 'number' && v === 0) ? '<span class="pgb-zero">' + t + '</span>' : t;
+}
+function pgbRp_(v){
+  if (typeof v === 'number') return fmtRupiah(v);
+  if (typeof v === 'string' && /belum\s+ada\s+harga/i.test(v)) return '<span class="pgb-pill">' + escapeHTML(v) + '</span>';
+  return pgbNum_(v, 0);
+}
+function pgbSigned_(v){
+  if (typeof v === 'number' && v > 0) return '+' + pgbNum_(v, 1);
+  return pgbKg_(v);
+}
+function pgbText_(v){ return (v === null || v === undefined || v === '') ? '-' : escapeHTML(String(v)); }
+
+const PGB_COLS_ = [
+  { k:'jenis',        l:'Jenis GB',          full:'Jenis Greenbean', sticky:true },
+  { k:'harga',        l:'Harga/kg',          full:'Harga/kg (Rp)', f:pgbRp_, num:true },
+  { k:'tglHarga',     l:'Tgl Harga',         full:'Tgl Harga', f:pgbText_ },
+  { k:'rutin',        l:'Rutin',             full:'Kebutuhan Rutin', f:pgbKg_, num:true, grp:true },
+  { k:'reguler',      l:'Reguler',           full:'Kebutuhan Reguler', f:pgbKg_, num:true, grp:true },
+  { k:'klienBaru',    l:'Klien Baru',        full:'Kebutuhan Klien Baru', f:pgbKg_, num:true, grp:true },
+  { k:'jarang',       l:'Jarang',            full:'Kebutuhan Jarang', f:pgbKg_, num:true, grp:true },
+  { k:'stop',         l:'Stop',              full:'Kebutuhan Stop', f:pgbKg_, num:true, grp:true },
+  { k:'totalKg',      l:'TOTAL kg/bln',      full:'TOTAL kg/bln', f:pgbKg_, num:true, strong:true },
+  { k:'biaya',        l:'Biaya/bln',         full:'Biaya/bln (Rp)', f:pgbRp_, num:true },
+  { k:'stok',         l:'Stok (kg)',         full:'Stok Saat Ini (kg)', f:pgbKg_, num:true },
+  { k:'dibeli12',     l:'Dibeli 12 bln (kg)',full:'Total Dibeli 12bln (kg)', f:pgbKg_, num:true },
+  { k:'rata2Beli',    l:'Rata2 Beli kg/bln', full:'Rata2 Beli kg/bln', f:pgbKg_, num:true },
+  { k:'beliTerakhir', l:'Beli Terakhir',     full:'Beli Terakhir', f:pgbText_ },
+  { k:'cakupan',      l:'Cakupan Stok (bln)',full:'Cakupan Stok (bln)', f:pgbKg_, num:true },
+  { k:'selisih',      l:'Selisih vs Beli',   full:'Selisih Proyeksi vs Beli (kg/bln)', f:pgbSigned_, num:true }
+];
+
+function proyeksiGBCardHTML_(d){
+  const title = '<div class="section-title" style="margin-top:18px;">🫘 Proyeksi Kebutuhan Green Bean</div>';
+  const diag = d && d.proyeksiDiag;
+  const pg = d && d.proyeksiGB;
+  if (!diag || !pg) {
+    return title + `
+    <div class="card" style="background:#FFF3E0; margin-bottom:12px;">
+      <div style="font-size:12.5px; color:#E65100;">
+        <b>⚠ Data ProyeksiGB belum diterima dari server.</b>
+        <div style="margin-top:6px;">Script QFinance (08_QFinance.gs) di Apps Script kemungkinan belum diperbarui dan di-deploy ulang. Versi script yang terbaca sekarang: ${escapeHTML(d && d._version || 'LAMA (belum ada info versi)')}.</div>
+      </div>
+    </div>`;
+  }
+  if (!diag.sheetFound) {
+    return title + `
+    <div class="card" style="background:var(--danger-soft); margin-bottom:12px;">
+      <div style="font-size:12.5px; color:var(--danger);"><b>⚠ Sheet "ProyeksiGB" tidak ditemukan di spreadsheet.</b></div>
+    </div>`;
+  }
+  const rows = pg.rows || [];
+  const total = pg.total || null;
+  const open = !state.expanded['qfin-proyeksigb-closed'];
+  const belumHarga = rows.filter(r => typeof r.harga === 'string' && /belum\s+ada\s+harga/i.test(r.harga)).length;
+  const kosong = PGB_COLS_.filter(c => c.k !== 'jenis' && rows.length && rows.every(r => r[c.k] === null || r[c.k] === undefined || r[c.k] === '' || r[c.k] === '-')).map(c => c.full);
+
+  const warnCols = (diag.expectedColumnsMissing && diag.expectedColumnsMissing.length) ? `
+    <div class="card" style="background:#FFF3E0; margin:10px 0;">
+      <div style="font-size:12.5px; color:#E65100;">
+        <b>⚠ Sheet "ProyeksiGB" ditemukan (${diag.totalRowsInSheet} baris), tapi kolom berikut TIDAK ADA di header:</b>
+        <div style="margin-top:6px;">${diag.expectedColumnsMissing.map(c => `<span style="display:inline-block; background:#fff; border:1px solid #E65100; border-radius:99px; padding:1px 8px; margin:2px 4px 0 0; font-size:11px;">${escapeHTML(c)}</span>`).join('')}</div>
+        <div style="margin-top:6px;">Kolom yang benar-benar ada: ${(diag.headerColumnsFound || []).map(c => escapeHTML(c)).join(', ')}</div>
+      </div>
+    </div>` : '';
+
+  const chip = (label, val, warn) => `<div style="background:${warn ? 'var(--warning-soft)' : 'var(--surface-alt)'}; border-radius:10px; padding:7px 12px;"><div class="faint" style="font-size:10.5px;">${label}</div><div style="font-weight:700; font-size:14px;${warn ? ' color:var(--warning);' : ''}">${val}</div></div>`;
+  const summary = `
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;">
+      ${total && typeof total.totalKg === 'number' ? chip('Total kebutuhan', pgbNum_(total.totalKg, 1) + ' kg/bln') : ''}
+      ${total && typeof total.biaya === 'number' ? chip('Total biaya', fmtRupiah(total.biaya) + '/bln') : ''}
+      ${chip('Belum ada harga', belumHarga + ' jenis', belumHarga > 0)}
+    </div>`;
+
+  let table = '<div class="faint" style="font-size:12px; padding:8px;">Tidak ada data di sheet ProyeksiGB.</div>';
+  if (rows.length) {
+    const nGrp = PGB_COLS_.filter(c => c.grp).length;
+    let h1 = '', h2 = '', grpDone = false;
+    PGB_COLS_.forEach(c => {
+      const cls = (c.num ? 'num ' : '') + (c.sticky ? 'sticky' : '');
+      if (c.grp) {
+        if (!grpDone) { h1 += `<th class="grp" colspan="${nGrp}">Kebutuhan (kg/bln)</th>`; grpDone = true; }
+        h2 += `<th class="${cls}" title="${escapeHTML(c.full)}">${escapeHTML(c.l)}</th>`;
+      } else {
+        h1 += `<th class="${cls}" rowspan="2" title="${escapeHTML(c.full)}">${escapeHTML(c.l)}</th>`;
+      }
+    });
+    const cell = (c, v, isTotalRow) => {
+      const cls = (c.num ? 'num ' : '') + (c.sticky ? 'sticky' : '');
+      let inner;
+      if (c.k === 'jenis') inner = escapeHTML(String(v || ''));
+      else if (isTotalRow && (v === null || v === undefined || v === '')) inner = '';
+      else inner = c.f(v);
+      if (c.strong && !isTotalRow) inner = '<b>' + inner + '</b>';
+      return `<td class="${cls}">${inner}</td>`;
+    };
+    const body = rows.map(r => '<tr>' + PGB_COLS_.map(c => cell(c, r[c.k], false)).join('') + '</tr>').join('');
+    const totRow = total ? '<tr class="pgb-total">' + PGB_COLS_.map(c => cell(c, total[c.k], true)).join('') + '</tr>' : '';
+    table = `<div class="table-wrap" style="margin-top:10px;">
+      <table class="task-table pgb-table" style="font-size:11.5px;">
+        <thead><tr>${h1}</tr><tr>${h2}</tr></thead>
+        <tbody>${body}${totRow}</tbody>
+      </table></div>`;
+  }
+
+  const notes = rows.length ? `
+    <div class="faint" style="font-size:10.5px; margin-top:4px; line-height:1.5;">
+      Selisih vs Beli = TOTAL kg/bln − Rata2 Beli kg/bln (tanda + = proyeksi kebutuhan lebih besar dari rata-rata pembelian).
+      ${total ? `Baris TOTAL hanya mencakup GB yang sudah ada harganya ("${escapeHTML(total.jenis || 'TOTAL')}").` : ''}
+      Semua angka diambil apa adanya dari sheet ProyeksiGB.
+      ${kosong.length ? `<br>Kolom kosong di sheet: ${kosong.map(k => escapeHTML(k)).join(', ')}.` : ''}
+    </div>` : '';
+
+  return title + `
+    <div class="card" style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer; padding:4px 0;" data-action="toggle-qfin" data-key="qfin-proyeksigb-closed">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:18px;">🫘</span>
+          <div style="font-weight:600; font-size:14px;">Proyeksi GB (sheet ProyeksiGB) · ${rows.length} jenis</div>
+        </div>
+        <span class="chev" style="color:var(--ink-faint); font-size:12px;">${open ? '⌃' : '⌄'}</span>
+      </div>
+      ${open ? warnCols + summary + table + notes : ''}
+    </div>`;
 }
 
 function qfinSubNavHTML(){
@@ -5555,6 +5711,7 @@ function qfinDashboardHTML(){
       ]) : ''}
       ${expandStock && stockRows.some(r => Number(r.sisa) < 0) ? `<div class="faint" style="font-size:10.5px; color:var(--danger); margin-top:8px; padding:0 4px;">⚠ Ada batch dengan sisa negatif (secara fisik tidak mungkin) -- kemungkinan ada koreksi/pergerakan yang belum tercatat lengkap untuk batch tersebut.</div>` : ''}
     </div>
+    ${proyeksiGBCardHTML_(d)}
   `;
 
   const tabBody = state.qfinTab === 'hutangpiutang' ? hutangPiutangTabBody
@@ -5594,7 +5751,7 @@ function qfinDashboardHTML(){
     ${tabBody}
 
     <p class="hint" style="text-align:center; margin-top:8px;">
-      Data live dari sheet Neraca, Hutang_Piutang, Stock · Terakhir dimuat ${d.lastUpdated ? new Date(d.lastUpdated).toLocaleTimeString('id-ID') : '-'}
+      Data live dari sheet Neraca, Hutang_Piutang, Stock, ProyeksiGB · Terakhir dimuat ${d.lastUpdated ? new Date(d.lastUpdated).toLocaleTimeString('id-ID') : '-'}
     </p>
   `;
 }
