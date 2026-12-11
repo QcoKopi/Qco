@@ -439,6 +439,68 @@
   .qstat{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 10px; text-align:center;}
   .qstat .qnum{font-family:var(--font-mono); font-size:26px; font-weight:500; color:var(--accent-dark);}
   .qstat .qlbl{font-size:11px; color:var(--ink-soft); margin-top:4px;}
+
+  /* ---------- BARU (2026-12-11): Alert invoice terlewat > 7 hari ---------- */
+  .ovd-card{
+    background:linear-gradient(135deg,#C0281F 0%,#8E1B14 100%); color:#fff; border-radius:var(--radius);
+    padding:16px 16px 14px; margin-bottom:16px; border:3px solid #FF7A6B;
+    box-shadow:0 0 0 0 rgba(192,40,31,.55), var(--shadow);
+    animation:ovdPulse 2.2s ease-in-out infinite;
+  }
+  @keyframes ovdPulse{0%,100%{box-shadow:0 0 0 0 rgba(192,40,31,.5), var(--shadow);}50%{box-shadow:0 0 0 9px rgba(192,40,31,0), var(--shadow);}}
+  .ovd-card.ovd-calm{animation:none; background:linear-gradient(135deg,#7A2A22 0%,#5E1F19 100%); border-color:#B76A5F;}
+  .ovd-title{font-size:19px; font-weight:900; letter-spacing:.2px; line-height:1.2; display:flex; align-items:center; gap:8px;}
+  .ovd-title .ovd-siren{font-size:26px; line-height:1;}
+  .ovd-sub-big{font-size:13.5px; margin-top:6px; opacity:.97;}
+  .ovd-sub-big b{font-weight:800;}
+  .ovd-status{display:inline-block; margin-top:10px; padding:5px 11px; border-radius:99px; font-size:12px; font-weight:800; background:#fff; color:#8E1B14;}
+  .ovd-status.ok{background:#DEE7D4; color:#3F5A31;}
+  .ovd-list{margin-top:12px; display:flex; flex-direction:column; gap:8px;}
+  .ovd-client{background:#fff; color:var(--ink); border-radius:12px; padding:10px 12px; border-left:6px solid #C0281F;}
+  .ovd-client.handled{border-left-color:#5F7A4F; background:#F6FAF2;}
+  .ovd-client-top{display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;}
+  .ovd-cname{font-weight:800; font-size:14px; min-width:0; overflow-wrap:anywhere;}
+  .ovd-chip{font-size:11px; font-weight:800; padding:3px 9px; border-radius:99px; white-space:normal; background:#F1DBD3; color:#8E1B14;}
+  .ovd-chip.ok{background:#DEE7D4; color:#3F5A31;}
+  .ovd-sub{font-size:11.5px; color:var(--ink-soft); margin-top:3px;}
+  .ovd-inv{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:12.5px; padding:3px 0; border-bottom:1px dashed var(--line);}
+  .ovd-inv:last-of-type{border-bottom:none;}
+  .ovd-ref{font-weight:800; font-family:var(--font-mono);}
+  .ovd-late{color:#B3261E; font-weight:800; white-space:nowrap;}
+  .ovd-amt{margin-left:auto; font-weight:700; white-space:nowrap;}
+  .ovd-total{font-size:12px; margin-top:5px; font-weight:700;}
+  .ovd-btn{border:0; cursor:pointer; font-family:inherit; font-weight:800; border-radius:10px; background:#B3261E; color:#fff; padding:8px 12px; font-size:12.5px; margin-top:8px;}
+  .ovd-btn:disabled{opacity:.6; cursor:default;}
+  .ovd-btn.ghost{background:transparent; color:#8E1B14; border:1.5px solid #C0281F;}
+  .ovd-nodl{background:#EFEFEF; color:#444; border-radius:var(--radius); padding:12px 14px; margin-bottom:16px; border:1px dashed #B9B9B9;}
+  .ovd-nodl .ovd-client{border-left-color:#9A9A9A; background:#fff;}
+  .ovd-nodl-head{display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; font-weight:800; font-size:13.5px; width:100%; background:none; border:0; text-align:left; font-family:inherit; color:inherit; padding:0;}
+  .ovd-warn{background:#FFF4D6; border:1px solid #E7C66B; color:#6A4B00; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:12.5px;}
+
+  /* layar terkunci: menutupi SELURUH QSystem (menu, sidebar, modal lain) */
+  .ovd-lock{
+    position:fixed !important; inset:0 !important; z-index:10050 !important;
+    background:rgba(52,6,4,.95); display:flex; align-items:center; justify-content:center; padding:12px;
+    overscroll-behavior:contain;
+  }
+  .ovd-lock-box{
+    background:#fff; width:100%; max-width:580px; max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px);
+    display:flex; flex-direction:column; border-radius:18px; overflow:hidden; border:4px solid #C0281F;
+    box-shadow:0 30px 90px rgba(0,0,0,.6);
+  }
+  .ovd-lock-head{background:linear-gradient(135deg,#C0281F 0%,#8E1B14 100%); color:#fff; padding:16px 16px 14px; flex:0 0 auto;}
+  .ovd-lock-head h2{margin:0; font-size:19px; font-weight:900; line-height:1.25;}
+  .ovd-lock-head p{margin:7px 0 0; font-size:13px; line-height:1.4;}
+  .ovd-lock-list{flex:1 1 auto; overflow-y:auto; padding:12px; background:#FBF5F3; -webkit-overflow-scrolling:touch;}
+  .ovd-lock-list .ovd-client{margin-bottom:8px;}
+  .ovd-lock-foot{flex:0 0 auto; padding:12px 12px calc(12px + env(safe-area-inset-bottom,0)); background:#fff; border-top:1px solid var(--line);}
+  .ovd-lock-foot .ovd-main{width:100%; border:0; cursor:pointer; font-family:inherit; font-weight:900; font-size:15px; padding:14px 12px; border-radius:12px; background:#B3261E; color:#fff;}
+  .ovd-lock-foot .ovd-main:disabled{opacity:.65; cursor:default;}
+  .ovd-lock-foot .ovd-skip{display:block; width:100%; margin-top:10px; background:none; border:0; font-family:inherit; font-size:12px; color:#777; text-decoration:underline; cursor:pointer; padding:6px;}
+  .ovd-lock-foot .ovd-skip.armed{color:#B3261E; font-weight:800; text-decoration:none;}
+  .ovd-lock-note{font-size:11.5px; color:#666; text-align:center; margin-top:8px;}
+  body.ovd-locked{overflow:hidden !important;}
+  body.ovd-locked .toast{z-index:10100;}
 </style>
 <base target="_blank">
 <base target="_blank">
@@ -891,6 +953,9 @@ let state = {
   qfinStockSearch: '', // teks pencarian bebas: nama_produk, id_produk, batch_no
   rekapPiutangLoading: null, // nama customer yang sedang di-generate PDF-nya, null kalau tidak ada
   piutangReminderLoading: null, // nama customer yang sedang dikirim reminder-nya, null kalau tidak ada
+  // BARU (2026-12-11): alert invoice terlewat > 7 hari (lihat ovdFetch_)
+  overdueAlert: null, overdueAlertError: null, overdueAlertLoading: false, overdueAlertFetchedAt: 0, overdueAlertBusy: false,
+  overdueAlertSig: null, overdueSkipArmed: false, ovdNoDlOpen: false, ovdListOpen: false,
   absensiReportData: null,
   absensiReportLoading: false,
   absensiReportError: null,
@@ -1324,6 +1389,249 @@ function qsystemDoLoginWithRetry_(empId, pin, pinInput, attempt){
   });
 }
 
+/* ============================================================
+   BARU (2026-12-11): ALERT INVOICE TERLEWAT LEBIH DARI 7 HARI
+   Backend: getOverdueAlert / sendOverdueAlertReminders / confirmOverdueAlert /
+   skipOverdueAlert (08_QFinance.gs). Semua keputusan (siapa melihat apa, kapan
+   terkunci) dihitung SERVER; di sini hanya menampilkan.
+   - Kartu merah besar di paling atas Beranda.
+   - Layar terkunci penuh (menutup seluruh QSystem) sampai: Rizky/Fahmi/Owner
+     klik "Kirim Reminder ke semua Sales", Sales klik "Konfirmasi".
+   - GAGAL-TERBUKA: kalau data gagal dimuat, halaman TIDAK dikunci.
+   ============================================================ */
+let ovdLockSig_ = '';
+let ovdSkipTimer_ = null;
+
+function ovdLockActive_(){
+  const a = state.overdueAlert;
+  return !!(state.currentUser && a && a.locked === true && a.userId === state.currentUser);
+}
+function ovdFmtWhen_(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function ovdRp_(n){ return (Number(n) > 0) ? fmtRupiah(n) : ''; }
+
+async function ovdFetch_(force){
+  const uid = state.currentUser;
+  if (!uid || state.overdueAlertLoading) return;
+  if (!force && state.overdueAlertFetchedAt && (Date.now() - state.overdueAlertFetchedAt) < 25000) return;
+  state.overdueAlertLoading = true;
+  let changed = false;
+  try {
+    const res = await apiCall('getOverdueAlert', { requestingUserId: uid });
+    if (state.currentUser !== uid) return;
+    if (res && res.success) {
+      const sig = JSON.stringify(Object.assign({}, res, { asOf: null }));
+      changed = (sig !== state.overdueAlertSig) || !!state.overdueAlertError;
+      state.overdueAlert = res;
+      state.overdueAlertSig = sig;
+      state.overdueAlertError = null;
+      state.overdueAlertFetchedAt = Date.now();
+    } else {
+      throw new Error((res && res.error) || 'respons kosong');
+    }
+  } catch (e) {
+    // GAGAL-TERBUKA: belum pernah berhasil = tidak ada kunci. Pernah berhasil = data terakhir dipertahankan.
+    changed = (state.overdueAlertError !== ((e && e.message) || 'gagal memuat'));
+    state.overdueAlertError = (e && e.message) || 'gagal memuat';
+    console.error('[QSystem] Alert invoice terlewat gagal dimuat:', e);
+  } finally {
+    state.overdueAlertLoading = false;
+    if (changed && state.currentUser === uid) render();
+  }
+}
+
+// Kirim Reminder / Konfirmasi / Lewati. Server membalas alert yang sudah diperbarui.
+function ovdAct_(fn, extra){
+  const uid = state.currentUser;
+  if (!uid || state.overdueAlertBusy) return;
+  state.overdueAlertBusy = true;
+  render();
+  apiCall(fn, Object.assign({ requestingUserId: uid }, extra || {})).then(res => {
+    state.overdueAlertBusy = false;
+    if (state.currentUser !== uid) return;
+    if (res && res.success) {
+      if (res.alert && res.alert.success) {
+        state.overdueAlert = res.alert;
+        state.overdueAlertSig = JSON.stringify(Object.assign({}, res.alert, { asOf: null }));
+        state.overdueAlertError = null;
+        state.overdueAlertFetchedAt = Date.now();
+      }
+      showToast(res.message || 'Berhasil');
+    } else {
+      showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
+    }
+    render();
+  }).catch(err => {
+    state.overdueAlertBusy = false;
+    showToast('Gagal: ' + ((err && err.message) || 'coba lagi'));
+    if (state.currentUser === uid) render();
+  });
+}
+
+function ovdClientHTML_(c, role, showSend){
+  const manager = role === 'manager';
+  let chip;
+  if (manager) {
+    chip = c.handled
+      ? '<span class="ovd-chip ok">✔ Reminder terkirim ' + escapeHTML(ovdFmtWhen_(c.remindedAt)) + (c.remindedBy ? ' · ' + escapeHTML(c.remindedBy) : '') + '</span>'
+      : '<span class="ovd-chip">⏰ Belum di-Reminder</span>';
+  } else {
+    chip = c.handled
+      ? '<span class="ovd-chip ok">✔ Sudah dikonfirmasi ' + escapeHTML(ovdFmtWhen_(c.confirmedAt)) + '</span>'
+      : '<span class="ovd-chip">Belum dikonfirmasi</span>';
+  }
+  const invs = (c.invoices || []).map(i =>
+    '<div class="ovd-inv"><span class="ovd-ref">' + escapeHTML(i.ref) + '</span>'
+    + '<span class="ovd-late">lewat ' + i.daysLate + ' hari</span>'
+    + '<span class="ovd-amt">' + escapeHTML(ovdRp_(i.total)) + '</span></div>'
+  ).join('');
+  const sub = [];
+  if (manager && c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName));
+  if (manager && c.confirmedAt) sub.push('Sales sudah konfirmasi ✔');
+  return '<div class="ovd-client' + (c.handled ? ' handled' : '') + '">'
+    + '<div class="ovd-client-top"><div class="ovd-cname">' + escapeHTML(c.customerName) + '</div>' + chip + '</div>'
+    + (sub.length ? '<div class="ovd-sub">' + sub.join(' · ') + '</div>' : '')
+    + invs
+    + (Number(c.outstanding) > 0 ? '<div class="ovd-total">Total piutang klien: ' + escapeHTML(fmtRupiah(c.outstanding)) + '</div>' : '')
+    + (showSend && manager && !c.handled
+        ? '<button class="ovd-btn" data-action="ovd-send" data-customer="' + escapeHTML(c.customerName) + '"' + (state.overdueAlertBusy ? ' disabled' : '') + '>⏰ Reminder ke Sales</button>'
+        : '')
+    + '</div>';
+}
+
+// Kartu di paling atas Beranda (+ daftar abu-abu "belum ada jatuh tempo" + peringatan Owner)
+function ovdCardHTML_(){
+  const a = state.overdueAlert;
+  const emp = findEmp(state.currentUser);
+  const isOwner = !!emp && emp.role === 'owner';
+  let html = '';
+  if (!a || a.userId !== state.currentUser) {
+    if (isOwner && state.overdueAlertError) {
+      html += '<div class="ovd-warn">⚠ Alert invoice terlewat gagal dimuat (' + escapeHTML(state.overdueAlertError) + '). Halaman TIDAK dikunci. Cek sheet Hutang_Piutang (blok PIUTANG PER SALES).</div>';
+    }
+    return html;
+  }
+  const manager = a.role === 'manager';
+  const s = a.summary || {};
+  const clients = a.clients || [];
+  if (clients.length) {
+    const pending = clients.filter(c => !c.handled).length;
+    const allDone = pending === 0;
+    html += '<div class="ovd-card' + (allDone ? ' ovd-calm' : '') + '" id="ovd-card">'
+      + '<div class="ovd-title"><span class="ovd-siren">🚨</span><span>INVOICE TERLEWAT LEBIH DARI 7 HARI</span></div>'
+      + '<div class="ovd-sub-big"><b>' + clients.length + ' klien</b> · <b>' + (s.invoiceCount || 0) + ' invoice</b> · Total piutang klien <b>' + escapeHTML(fmtRupiah(s.totalRp || 0)) + '</b></div>'
+      + (allDone
+          ? '<div class="ovd-status ok">✔ ' + (manager ? 'Semua klien sudah di-Reminder' : 'Semua sudah Anda konfirmasi') + ' — alert muncul lagi tiap 7 hari selama belum lunas</div>'
+          : '<div class="ovd-status">' + pending + ' klien ' + (manager ? 'belum di-Reminder' : 'belum Anda konfirmasi') + '</div>')
+      + ((allDone && !state.ovdListOpen) ? '' : '<div class="ovd-list">' + clients.map(c => ovdClientHTML_(c, a.role, true)).join('') + '</div>')
+      + (allDone
+          ? '<button class="ovd-btn" style="background:rgba(255,255,255,.18); width:100%; padding:9px; font-size:12.5px;" data-action="ovd-toggle-list">' + (state.ovdListOpen ? 'Sembunyikan daftar klien ▲' : 'Lihat ' + clients.length + ' klien ▼') + '</button>'
+          : '')
+      + (!allDone && !ovdLockActive_()
+          ? (manager
+              ? '<button class="ovd-btn" style="background:#fff; color:#8E1B14; width:100%; padding:11px; font-size:14px;" data-action="ovd-send"' + (state.overdueAlertBusy ? ' disabled' : '') + '>⏰ Kirim Reminder ke semua Sales (' + pending + ' klien)</button>'
+              : '<button class="ovd-btn" style="background:#fff; color:#8E1B14; width:100%; padding:11px; font-size:14px;" data-action="ovd-confirm"' + (state.overdueAlertBusy ? ' disabled' : '') + '>✅ Konfirmasi</button>')
+          : '')
+      + '</div>';
+  }
+  if (a.skipUntil && isOwner) {
+    html += '<div class="ovd-warn">⏸ Alert dilewati sementara sampai ' + escapeHTML(ovdFmtWhen_(a.skipUntil)) + ' (hanya untuk Owner).</div>';
+  }
+  if (manager && (a.noDeadline || []).length) {
+    const nd = a.noDeadline;
+    const invCount = nd.reduce((n, c) => n + (c.invoices || []).length, 0);
+    const open = !!state.ovdNoDlOpen;
+    html += '<div class="ovd-nodl"><button class="ovd-nodl-head" data-action="ovd-toggle-nodl"><span>⚪ Belum ada jatuh tempo — ' + invCount + ' invoice di ' + nd.length + ' klien <span style="font-weight:500;">(tidak mengunci)</span></span><span>' + (open ? '▲' : '▼') + '</span></button>';
+    if (open) {
+      html += '<div class="ovd-list">' + nd.map(c =>
+        '<div class="ovd-client"><div class="ovd-client-top"><div class="ovd-cname">' + escapeHTML(c.customerName) + '</div></div>'
+        + (c.salesName ? '<div class="ovd-sub">Sales: ' + escapeHTML(c.salesName) + '</div>' : '')
+        + (c.invoices || []).map(i =>
+            '<div class="ovd-inv"><span class="ovd-ref">' + escapeHTML(i.ref) + '</span><span class="ovd-amt">' + escapeHTML(ovdRp_(i.total)) + '</span>'
+            + '<button class="ovd-btn ghost" style="margin-top:0; padding:5px 9px;" data-action="ovd-set-deadline" data-ref="' + escapeHTML(i.ref) + '" data-customer="' + escapeHTML(c.customerName) + '" data-sales="' + escapeHTML(c.salesName || '') + '">📅 Atur tanggal</button></div>'
+          ).join('')
+        + '</div>'
+      ).join('') + '</div>';
+    }
+    html += '</div>';
+  }
+  if (isOwner && (a.unmatchedSales || []).length) {
+    html += '<div class="ovd-warn">⚠ Nama Sales di sheet Hutang_Piutang yang tidak cocok dengan karyawan mana pun: '
+      + a.unmatchedSales.map(u => '<b>' + escapeHTML(u.salesName) + '</b> (' + u.clientCount + ' klien)').join(', ')
+      + '. Klien ini hanya terlihat oleh Rizky, Fahmi, dan Owner. Samakan namanya dengan nama karyawan.</div>';
+  }
+  if (isOwner && state.overdueAlertError) {
+    html += '<div class="ovd-warn">⚠ Pembaruan alert terakhir gagal (' + escapeHTML(state.overdueAlertError) + '). Yang tampil adalah data sebelumnya.</div>';
+  }
+  return html;
+}
+
+// Layar terkunci penuh
+function ovdLockHTML_(){
+  const a = state.overdueAlert;
+  const manager = a.role === 'manager';
+  const pendingList = (a.clients || []).filter(c => !c.handled);
+  const n = pendingList.length;
+  const pendInv = pendingList.reduce((x, c) => x + (c.invoices || []).length, 0);
+  const pendRp = pendingList.reduce((x, c) => x + (Number(c.outstanding) || 0), 0);
+  const busy = !!state.overdueAlertBusy;
+  const title = manager
+    ? '🚨 ' + n + ' klien belum di-Reminder — invoice terlewat lebih dari 7 hari'
+    : '🚨 ' + n + ' klien Anda — invoice terlewat lebih dari 7 hari';
+  const desc = manager
+    ? 'Layar ini terkunci sampai Reminder dikirim ke Sales. Reminder juga langsung muncul di halaman QSales milik Sales.'
+    : 'Layar ini terkunci sampai Anda klik Konfirmasi. Segera hubungi klien di bawah ini untuk menagih.';
+  const mainBtn = manager
+    ? '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-send"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Mengirim…' : '⏰ Kirim Reminder ke semua Sales (' + n + ' klien)') + '</button>'
+    : '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-confirm"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : '✅ Konfirmasi — saya sudah tahu & akan menagih') + '</button>';
+  const skip = a.isOwner
+    ? '<button class="ovd-skip' + (state.overdueSkipArmed ? ' armed' : '') + '" data-action="ovd-skip"' + (busy ? ' disabled' : '') + '>'
+      + (state.overdueSkipArmed ? 'Yakin? Ketuk sekali lagi untuk lewati 24 jam (dicatat)' : 'Lewati sementara (24 jam, hanya Owner)') + '</button>'
+    : '';
+  return '<div class="ovd-lock" role="alertdialog" aria-modal="true" aria-labelledby="ovd-lock-title">'
+    + '<div class="ovd-lock-box">'
+    +   '<div class="ovd-lock-head"><h2 id="ovd-lock-title">' + escapeHTML(title) + '</h2><p>' + escapeHTML(desc) + '</p>'
+    +   '<p><b>' + escapeHTML(fmtRupiah(pendRp)) + '</b> total piutang klien · ' + pendInv + ' invoice terlewat</p></div>'
+    +   '<div class="ovd-lock-list">' + pendingList.map(c => ovdClientHTML_(c, a.role, false)).join('') + '</div>'
+    +   '<div class="ovd-lock-foot">' + mainBtn + skip
+    +   '<div class="ovd-lock-note">Alert ini muncul lagi tiap 7 hari selama invoice belum lunas.</div></div>'
+    + '</div></div>';
+}
+
+// Pasang / lepas layar terkunci. Dipanggil di akhir renderModal() dan saat layar login.
+function renderOverdueLock_(){
+  const existing = document.getElementById('overdue-lock-overlay');
+  const appEl = document.getElementById('app');
+  if (!ovdLockActive_()) {
+    if (existing) existing.remove();
+    ovdLockSig_ = '';
+    document.body.classList.remove('ovd-locked');
+    if (appEl && appEl.hasAttribute('inert')) appEl.removeAttribute('inert');
+    return;
+  }
+  document.body.classList.add('ovd-locked');
+  if (appEl) appEl.setAttribute('inert', '');
+  document.querySelectorAll('#qsystem-modal-overlay,#mn-modal-overlay,#penagihan-modal-overlay,#followup-modal-overlay').forEach(el => el.setAttribute('inert', ''));
+  const html = ovdLockHTML_();
+  if (existing && ovdLockSig_ === html) return;
+  const oldList = existing && existing.querySelector('.ovd-lock-list');
+  const scroll = oldList ? oldList.scrollTop : 0;
+  if (existing) existing.remove();
+  const wrap = document.createElement('div');
+  wrap.innerHTML = html;
+  const el = wrap.firstElementChild;
+  el.id = 'overdue-lock-overlay';
+  document.body.appendChild(el);
+  const nl = el.querySelector('.ovd-lock-list');
+  if (nl) nl.scrollTop = scroll;
+  ovdLockSig_ = html;
+  if (!existing) { const btn = el.querySelector('[data-ovd-primary]'); if (btn) try { btn.focus(); } catch (e) {} }
+}
+
 async function refreshData(){
   // DIUBAH (2026-09-03, OPTIMASI TRAFFIK GAS): SEBELUMNYA fungsi ini
   // memanggil getData() SENDIRI, LALU fetchManagementNotes() memanggil 2
@@ -1336,6 +1644,7 @@ async function refreshData(){
   // state.mnMyResponses sekaligus -- retry singkat (2x percobaan) TETAP
   // dipertahankan persis seperti sebelumnya, cuma sasarannya sekarang 1
   // endpoint gabungan, bukan 2-3 endpoint terpisah.
+  ovdFetch_(false); // BARU (2026-12-11): alert invoice terlewat (ditahan 25 detik, tidak menunggu hasilnya)
   let gotData = false;
   for (let attempt = 1; attempt <= 2 && !gotData; attempt++) {
     try {
@@ -1391,6 +1700,7 @@ setInterval(()=>{
   if (!state.currentUser) return;
   if (state.appTab === 'dashboard' || state.appTab === 'qtask') refreshData();
 }, 60000);
+setInterval(()=>{ if (state.currentUser && ovdLockActive_()) ovdFetch_(true); }, 60000); // BARU (2026-12-11)
 window.addEventListener('online', ()=>{ if (state.currentUser) refreshData(); });
 document.addEventListener('visibilitychange', ()=>{
   if (document.visibilityState === 'visible' && state.currentUser) refreshData();
@@ -1850,6 +2160,7 @@ function dashboardHTML(){
   const jobdeskList = JOBDESK[emp.id] || [];
 
   return `
+    ${ovdCardHTML_()}
     ${mnBannerHTML()}
     <div class="greeting">Halo, ${emp.name} 👋</div>
     <div class="greeting-sub">${emp.jabatan} · ${DEPT_NAMES[emp.dept]}</div>
@@ -4359,7 +4670,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
-const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan';
+const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan+alert-invoice';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -7549,6 +7860,7 @@ function renderModal(){
     }
   }
 
+  renderOverdueLock_(); // BARU (2026-12-11): layar terkunci alert invoice terlewat (di atas semua modal)
   restoreFocusedTextInput_(__savedFocus);
 }
 
@@ -7585,6 +7897,7 @@ function render(){
       const newPin = document.getElementById('login-pin');
       if (newPin) newPin.value = savedLoginPin;
     }
+    renderOverdueLock_(); // BARU (2026-12-11): tidak ada user -> pastikan layar kunci hilang
     restoreFocusedTextInput_(__savedFocus);
     return;
   }
@@ -7711,6 +8024,9 @@ async function selectUser(id){
   state.mnMyResponses = {};
   state.mnModalOpen = false;
   state.mnEditingId = null;
+  state.overdueAlert = null; state.overdueAlertError = null; state.overdueAlertFetchedAt = 0; state.overdueAlertSig = null; // BARU (2026-12-11)
+  state.overdueAlertBusy = false; state.overdueSkipArmed = false; state.ovdNoDlOpen = false;
+  ovdFetch_(true);
   await initData();
   fetchManagementNotes();
   // FIX BUG NYATA (2026-09-03): SEBELUMNYA deep-link cuma set
@@ -7779,6 +8095,7 @@ document.addEventListener('click', function(e){
     // datanya segar seketika -- bukan nunggu sampai centang interval 30 detik
     // berikutnya (karena polling otomatisnya sekarang HANYA jalan selagi
     // sedang di salah satu tab ini, lihat setInterval di atas).
+    ovdFetch_(false); // BARU (2026-12-11): tiap pindah menu, cek alert invoice terlewat
     if (state.appTab === 'dashboard' || state.appTab === 'qtask') {
       refreshData();
     }
@@ -7951,6 +8268,8 @@ document.addEventListener('click', function(e){
     state.mnMyResponses = {};
     state.mnModalOpen = false;
     state.mnEditingId = null;
+    state.overdueAlert = null; state.overdueAlertError = null; state.overdueAlertFetchedAt = 0; state.overdueAlertSig = null; // BARU (2026-12-11)
+    state.overdueAlertBusy = false; state.overdueSkipArmed = false;
     render();
   }
   else if (el.dataset.action === 'manual-sync'){
@@ -8218,14 +8537,49 @@ document.addEventListener('click', function(e){
       renderModal();
     });
   }
+  else if (el.dataset.action === 'ovd-send'){
+    ovdAct_('sendOverdueAlertReminders', el.dataset.customer ? { customers: [el.dataset.customer] } : {});
+  }
+  else if (el.dataset.action === 'ovd-confirm'){
+    ovdAct_('confirmOverdueAlert', {});
+  }
+  else if (el.dataset.action === 'ovd-skip'){
+    if (state.overdueAlertBusy) return;
+    if (!state.overdueSkipArmed) {
+      state.overdueSkipArmed = true;
+      render();
+      clearTimeout(ovdSkipTimer_);
+      ovdSkipTimer_ = setTimeout(() => { if (state.overdueSkipArmed) { state.overdueSkipArmed = false; render(); } }, 6000);
+    } else {
+      clearTimeout(ovdSkipTimer_);
+      state.overdueSkipArmed = false;
+      ovdAct_('skipOverdueAlert', { catatan: 'Lewati sementara dari layar kunci' });
+    }
+  }
+  else if (el.dataset.action === 'ovd-toggle-list'){
+    state.ovdListOpen = !state.ovdListOpen;
+    render();
+  }
+  else if (el.dataset.action === 'ovd-toggle-nodl'){
+    state.ovdNoDlOpen = !state.ovdNoDlOpen;
+    render();
+  }
+  else if (el.dataset.action === 'ovd-set-deadline'){
+    state.deadlineContext = {
+      ref: el.dataset.ref, customerName: el.dataset.customer || '', salesName: el.dataset.sales || '',
+      deadline: '', source: null, catatan: '', oleh: '', draft: null
+    };
+    openModal('deadlinePiutang', null);
+  }
   else if (el.dataset.action === 'send-piutang-reminder'){
     const customerName = el.dataset.customer;
     if (!customerName || state.piutangReminderLoading) return;
     state.piutangReminderLoading = customerName;
     render();
-    apiCall('sendPiutangReminderToSales', { customerName }).then(result => {
+    apiCall('sendPiutangReminderToSales', { customerName, requestingUserId: state.currentUser }).then(result => {
       state.piutangReminderLoading = null;
       showToast(result && result.success ? result.message : ('Gagal: ' + ((result && result.error) || 'coba lagi')));
+      if (result && result.success) ovdFetch_(true); // BARU (2026-12-11): Reminder ini juga membuka kunci alert
       render();
     }).catch(err => {
       state.piutangReminderLoading = null;
@@ -8312,7 +8666,8 @@ document.addEventListener('click', function(e){
       if (result && result.success) {
         closeModal();
         showToast(result.message || 'Deadline manual dihapus');
-        refreshQFinQuiet_();
+        if (state.qfinData) refreshQFinQuiet_();
+        ovdFetch_(true); // BARU (2026-12-11)
       } else {
         showToast('Gagal: ' + ((result && result.error) || 'coba lagi'));
         renderModal();
@@ -9534,7 +9889,8 @@ document.addEventListener('submit', function(e){
       if (result && result.success) {
         closeModal();
         showToast(result.message || 'Deadline tersimpan');
-        refreshQFinQuiet_();
+        if (state.qfinData) refreshQFinQuiet_();
+        ovdFetch_(true); // BARU (2026-12-11)
       } else {
         showToast('Gagal: ' + ((result && result.error) || 'coba lagi'));
         renderModal();
