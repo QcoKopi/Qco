@@ -179,6 +179,7 @@
   .badge-due{background:var(--warning-soft); color:var(--warning);}
   .badge-alert{background:var(--danger); color:#fff; animation:none;}
   .badge-overdue{background:var(--danger-soft); color:var(--danger);}
+  .ovd-resign-tag{color:var(--danger); font-weight:700;}
   .badge-done{background:var(--success-soft); color:var(--success);}
   .badge-dept-sm{background:var(--sm-soft); color:var(--sm);}
   .badge-dept-po{background:var(--po-soft); color:var(--po);}
@@ -1099,6 +1100,8 @@ let state = {
   crmLogFormTipe: 'Aktivitas', // Aktivitas | Tugas
   crmTaskFilterStatus: 'Pending', // filter list tugas: Pending | Selesai | all
   currentUser: null,
+  resignTargetId: null, // BARU (2026-12-11)
+  orphan: null,         // BARU (2026-12-11): { loading, data, error } daftar klien yatim
   appTab: 'dashboard', // dashboard | qtask | qfin | qsales | qaff
   // QTask sub-state
   qtaskTab: 'home',
@@ -1392,7 +1395,7 @@ function qsystemDoLoginWithRetry_(empId, pin, pinInput, attempt){
     } else {
       // Respons SAH dari server (PIN memang salah) -- BUKAN kegagalan
       // transport, JANGAN diulang otomatis, minta user cek PIN-nya.
-      showToast('PIN salah');
+      showToast(result && result.resigned ? 'Akun ini sudah tidak aktif (resign). Hubungi Owner.' : 'PIN salah');
       if (pinInput) { pinInput.value = ''; pinInput.focus(); }
     }
   }).catch(err => {
@@ -1585,7 +1588,7 @@ function ovdClientHTML_(c, role, showSend){
     + '<span class="ovd-amt">' + escapeHTML(ovdRp_(i.total)) + '</span></div>'
   ).join('');
   const sub = [];
-  if (manager && c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName));
+  if (manager && c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName) + resignTag_(c.salesName));
   if (manager && c.confirmedAt) sub.push('Sales sudah konfirmasi ✔');
   if (manager && c.remindedAt) sub.push('✉ Sudah dikirim ke sales ' + escapeHTML(ovdFmtWhen_(c.remindedAt)) + (c.remindedBy ? ' oleh ' + escapeHTML(c.remindedBy) : '')
     + (c.handled ? '' : ' — klik Reminder Anda hanya dicatat, tidak dikirim ulang'));
@@ -1656,7 +1659,7 @@ function teamFuRowHTML_(c, fu){
   const isOpen = state.teamFuOpen === c.customerName;
   const late = (c.daysSince == null) ? 'Belum pernah di-follow up' : ('Terakhir ' + c.daysSince + ' hari lalu');
   const sub = [];
-  if (c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName));
+  if (c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName) + resignTag_(c.salesName));
   if (c.telepon) sub.push('Telp: ' + escapeHTML(c.telepon));
   if (c.lastStatus) sub.push('Status terakhir: ' + escapeHTML(c.lastStatus));
   return '<div class="ovd-client" data-tm-fu="' + n + '">'
@@ -1779,7 +1782,7 @@ function ovdCardHTML_(){
     if (open) {
       html += '<div class="ovd-list">' + nd.map(c =>
         '<div class="ovd-client"><div class="ovd-client-top"><div class="ovd-cname">' + escapeHTML(c.customerName) + '</div></div>'
-        + (c.salesName ? '<div class="ovd-sub">Sales: ' + escapeHTML(c.salesName) + '</div>' : '')
+        + (c.salesName ? '<div class="ovd-sub">Sales: ' + escapeHTML(c.salesName) + resignTag_(c.salesName) + '</div>' : '')
         + (c.invoices || []).map(i =>
             '<div class="ovd-inv"><span class="ovd-ref">' + escapeHTML(i.ref) + '</span><span class="ovd-amt">' + escapeHTML(ovdRp_(i.total)) + '</span>'
             + '<button class="ovd-btn ghost" style="margin-top:0; padding:5px 9px;" data-action="ovd-set-deadline" data-ref="' + escapeHTML(i.ref) + '" data-customer="' + escapeHTML(c.customerName) + '" data-sales="' + escapeHTML(c.salesName || '') + '">📅 Atur tanggal</button></div>'
@@ -1985,6 +1988,7 @@ async function refreshData(){
     try {
       const bundle = await apiCall('getDashboardBundle', { viewerId: state.currentUser });
       state.data = bundle.data;
+      if (resignSelfCheck_()) return; // 2026-12-11: akun ini ditandai Resign -> keluar otomatis
       if (bundle.notes) state.mnNotes = bundle.notes;
       if (bundle.myResponses) state.mnMyResponses = bundle.myResponses;
       state.syncStatus = 'synced';
@@ -2557,12 +2561,12 @@ function qtaskHomeHTML(){
   const myTasks = tasksOf(state.currentUser).filter(t=>t.status==='aktif');
   const myDue = myTasks.filter(isDue);
   const spv = hasTeamView(state.currentUser);
-  const teamIds = spv ? TEAM_OF[state.currentUser].filter(id=>id!==state.currentUser) : [];
+  const teamIds = spv ? teamIdsOf_(state.currentUser).filter(id=>id!==state.currentUser) : [];
   const teamDue = teamIds.flatMap(id => tasksOf(id).filter(t=>t.status==='aktif' && isDue(t)));
   const m = state.data.meeting;
   const nextMeeting = nextWeekdayDate(m.weekday, m.hour, m.minute);
   const daysToMeeting = Math.ceil((nextMeeting - new Date()) / 86400000);
-  const scopeIds = spv ? TEAM_OF[state.currentUser] : [state.currentUser];
+  const scopeIds = spv ? teamIdsOf_(state.currentUser) : [state.currentUser];
   const alertScope = scopeIds.flatMap(id=>tasksOf(id)).filter(t=>t.status==='aktif' && isWeeklyDoubleMiss(t));
   const alertByPerson = {};
   alertScope.forEach(t=>{ (alertByPerson[t.employeeId] = alertByPerson[t.employeeId] || []).push(t); });
@@ -2620,7 +2624,7 @@ function qtaskTasksHTML(){
   `;
 }
 function qtaskTeamHTML(){
-  const memberIds = TEAM_OF[state.currentUser] || [state.currentUser];
+  const memberIds = teamIdsOf_(state.currentUser);
   const crossDept = findEmp(state.currentUser).role === 'owner';
   const allTasksRaw = memberIds.flatMap(id => tasksOf(id));
   const allTasks = applyFilter(allTasksRaw);
@@ -2664,8 +2668,8 @@ function qtaskTeamHTML(){
 function qtaskReportHTML(){
   const spv = hasTeamView(state.currentUser);
   const crossDept = findEmp(state.currentUser).role === 'owner';
-  const memberIds = spv ? TEAM_OF[state.currentUser] : [state.currentUser];
-  const scopeIds = spv ? TEAM_OF[state.currentUser] : [state.currentUser];
+  const memberIds = spv ? teamIdsOf_(state.currentUser) : [state.currentUser];
+  const scopeIds = spv ? teamIdsOf_(state.currentUser) : [state.currentUser];
   const tasks = applyFilter(scopeIds.flatMap(id=>tasksOf(id)).filter(t=>t.status==='aktif'));
   const ongoingTasks = tasks.filter(t=>latestProgressStatus(t.id)==='ongoing');
   const stopTasks = tasks.filter(t=>latestProgressStatus(t.id)==='stop');
@@ -2744,14 +2748,18 @@ function qtaskSettingsHTML(){
     <div class="section-title">👥 Manajemen Staff</div>
     <div class="card">
       <div style="margin-bottom:12px;">
-        <div style="font-weight:700;font-size:14px;margin-bottom:8px;">Daftar Staff (${getEmployees().length} orang)</div>
+        <div style="font-weight:700;font-size:14px;margin-bottom:8px;">Daftar Staff (${getEmployees().length} aktif${getAllEmployees().length > getEmployees().length ? ', ' + (getAllEmployees().length - getEmployees().length) + ' resign' : ''})</div>
         <div class="table-wrap" style="max-height:300px;overflow-y:auto;">
           <table class="task-table" style="min-width:0;">
             <thead><tr><th>Nama</th><th>Jabatan</th><th>Dept</th><th>Role</th><th></th></tr></thead>
             <tbody>
-              ${getEmployees().map(e=>`
-                <tr>
-                  <td style="font-weight:600;">${e.name}</td>
+              ${getAllEmployees().map(e=>`
+                <tr${isResignedEmp_(e) ? ' style="opacity:.65;"' : ''}>
+                  <td style="font-weight:600;">${e.name}${isResignedEmp_(e) ? `<div><span class="badge badge-overdue" style="margin-top:3px;">Resign${e.tglResign ? ' ' + escapeHTML(e.tglResign) : ''}</span></div>` : ''}
+                    ${(e.role !== 'owner' && e.id !== state.currentUser) ? `<div style="margin-top:5px;">${isResignedEmp_(e)
+                      ? `<button class="btn btn-ghost btn-sm" data-action="reactivate-employee" data-id="${escapeHTML(e.id)}">↩️ Aktifkan</button>`
+                      : `<button class="btn btn-ghost btn-sm" data-action="open-resign-employee" data-id="${escapeHTML(e.id)}">🚪 Resign</button>`}</div>` : ''}
+                  </td>
                   <td>${e.jabatan}</td>
                   <td><span class="badge badge-dept-${e.dept}">${DEPT_NAMES[e.dept]}</span></td>
                   <td>${e.role}</td>
@@ -2762,6 +2770,7 @@ function qtaskSettingsHTML(){
           </table>
         </div>
       </div>
+      ${orphanCardHTML_()}
       <button class="btn btn-primary btn-block" data-action="open-add-employee">＋ Tambah Staff Baru</button>
     </div>
 
@@ -5006,7 +5015,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
-const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan+alert-invoice+alert-visit-followup+reminder-per-orang';
+const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan+alert-invoice+alert-visit-followup+reminder-per-orang+resign';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -7804,6 +7813,40 @@ function modalHTML(){
     </div>`;
   }
 
+  // Resign modal (BARU 2026-12-11) -- Owner saja
+  if (mode === 'resignEmployee') {
+    const t = findEmp(state.resignTargetId) || {};
+    const d = new Date();
+    const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return `
+    <div class="sheet-overlay" data-action="overlay-close">
+      <div class="sheet" data-stop="1">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h3>🚪 Tandai Resign</h3>
+          <button class="sheet-close" data-action="close-modal">✕</button>
+        </div>
+        <form id="form-resign">
+          <div style="font-weight:700; font-size:15px; margin-bottom:10px;">${escapeHTML(t.name || '')}</div>
+          <div class="field">
+            <label>Tanggal resign (hari terakhir kerja)</label>
+            <input type="date" name="resign-date" value="${today}" max="${today}" required>
+          </div>
+          <div class="field">
+            <label>Catatan (boleh kosong)</label>
+            <textarea name="resign-catatan" rows="2" maxlength="300" placeholder="Contoh: kontrak selesai"></textarea>
+          </div>
+          <div class="hint" style="margin-bottom:14px; line-height:1.5;">
+            Setelah ditandai: tidak bisa login, tidak dapat reminder & broadcast, tidak dihitung target visit.
+            Di laporan gaji tetap tampil sampai bulan resign, mulai bulan berikutnya tidak tampil.
+            Data lama tidak dihapus dan bisa diaktifkan kembali. <b>Pastikan gaji dan fee terakhirnya sudah dibayar.</b>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Tandai Resign</button>
+        </form>
+      </div>
+    </div>`;
+  }
+
   // PIN Change modal
   if (mode === 'pin') {
     return `
@@ -7834,7 +7877,7 @@ function modalHTML(){
     </div>`;
   }
 
-  const myTeamIds = hasTeamView(state.currentUser) ? TEAM_OF[state.currentUser] : [state.currentUser];
+  const myTeamIds = hasTeamView(state.currentUser) ? teamIdsOf_(state.currentUser) : [state.currentUser];
   const assignablePool = getEmployees().filter(e=>e.id===state.currentUser || e.role!=='owner');
   const eligibleEmployees = hasTeamView(state.currentUser) ? assignablePool : assignablePool.filter(e=>e.id===state.currentUser);
   const defaultEmp = findEmp(state.currentUser);
@@ -8573,6 +8616,30 @@ document.addEventListener('click', function(e){
   }
   else if (el.dataset.action === 'open-add-employee'){
     openModal('addEmployee');
+  }
+  else if (el.dataset.action === 'open-resign-employee'){
+    state.resignTargetId = el.dataset.id || null;
+    if (state.resignTargetId) openModal('resignEmployee');
+  }
+  else if (el.dataset.action === 'reactivate-employee'){
+    const id = el.dataset.id;
+    if (!id) return;
+    const t = findEmp(id) || {};
+    if (!confirm('Aktifkan kembali ' + (t.name || id) + '? Dia bisa login lagi dan masuk daftar reminder.')) return;
+    showToast('Menyimpan…');
+    apiCall('reactivateEmployee', { requestingUserId: state.currentUser, employeeId: id }).then(res => {
+      if (res && res.success) {
+        if (state.data) state.data.employees = res.employees;
+        state.orphan = null;
+        render();
+        showToast(res.message || 'Diaktifkan kembali');
+      } else {
+        showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
+      }
+    }).catch(err => { showToast('Gagal: ' + (err.message || 'coba lagi')); });
+  }
+  else if (el.dataset.action === 'orphan-load'){
+    orphanFetch_();
   }
   else if (el.dataset.action === 'delete-employee'){
     const id = el.dataset.id;
@@ -10211,6 +10278,29 @@ document.addEventListener('submit', function(e){
       showToast('Gagal: ' + (err.message || 'coba lagi'));
     });
   }
+  else if (e.target.id === 'form-resign'){
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const id = state.resignTargetId;
+    const tgl = String(fd.get('resign-date') || '').trim();
+    const catatan = String(fd.get('resign-catatan') || '').trim();
+    if (!id) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) { showToast('Pilih tanggal resign dulu.'); return; }
+    closeModal();
+    showToast('Menyimpan…');
+    apiCall('markEmployeeResign', { requestingUserId: state.currentUser, employeeId: id, tglResign: tgl, catatan: catatan }).then(res => {
+      if (res && res.success) {
+        if (state.data) state.data.employees = res.employees;
+        state.orphan = null; state.resignTargetId = null;
+        render();
+        const n = res.orphan && res.orphan.clientCount ? res.orphan.clientCount : 0;
+        showToast((res.message || 'Ditandai Resign') + (n ? ' ' + n + ' klien perlu sales baru (lihat Klien yatim).' : ''));
+        if (n) orphanFetch_();
+      } else {
+        showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
+      }
+    }).catch(err => { showToast('Gagal: ' + (err.message || 'coba lagi')); });
+  }
   else if (e.target.id === 'form-employee'){
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -10613,13 +10703,90 @@ init();
 // total. DIUBAH (2026-09-15): staff baru di sheet TETAP langsung muncul
 // begitu getData() berhasil -- jaring pengaman HANYA aktif kalau server
 // benar-benar gagal merespons.
-function getEmployees(){
+// BARU (2026-12-11, RESIGN): kartu "Klien yatim" (klien + piutang milik sales yang sudah resign) -- khusus Owner, hanya baca.
+function orphanFetch_(){
+  state.orphan = { loading: true, data: null, error: null };
+  render();
+  apiCall('getOrphanClients', { requestingUserId: state.currentUser }).then(res => {
+    state.orphan = (res && res.success) ? { loading: false, data: res, error: null } : { loading: false, data: null, error: (res && res.error) || 'Gagal memuat daftar klien yatim.' };
+    render();
+  }).catch(err => {
+    state.orphan = { loading: false, data: null, error: (err && err.message) || 'Gagal memuat daftar klien yatim.' };
+    render();
+  });
+}
+function orphanCardHTML_(){
+  if (!getAllEmployees().some(isResignedEmp_)) return '';
+  const o = state.orphan || {};
+  let body;
+  if (o.loading) {
+    body = '<div class="faint" style="font-size:12px;">Memuat…</div>';
+  } else if (o.error) {
+    body = '<div style="font-size:12px; color:var(--danger); margin-bottom:8px;">' + escapeHTML(o.error) + '</div><button class="btn btn-ghost btn-sm" data-action="orphan-load">Coba lagi</button>';
+  } else if (!o.data) {
+    body = '<div class="faint" style="font-size:12px; margin-bottom:8px;">Klien dan piutang yang masih atas nama sales yang sudah resign.</div><button class="btn btn-ghost btn-sm" data-action="orphan-load">Lihat klien yatim</button>';
+  } else if (!o.data.groups.length) {
+    body = '<div style="font-size:12px;">✔ Tidak ada klien atau piutang yang masih atas nama sales resign.</div>';
+  } else {
+    body = '<div class="faint" style="font-size:12px; margin-bottom:8px;">' + o.data.totalClients + ' klien · piutang ' + fmtRupiah(o.data.totalOutstanding) + '. Untuk memindahkan klien ke sales lain, ganti kolom sales di tab Costumer (Google Sheets).</div>'
+      + o.data.groups.map(g => {
+        const shown = g.clients.slice(0, 40);
+        return '<div style="margin-bottom:12px;">'
+          + '<div style="font-weight:700; font-size:12.5px;">' + escapeHTML(g.salesName) + ' <span class="faint" style="font-weight:400;">· resign ' + escapeHTML(g.tglResign || '-') + ' · ' + g.clientCount + ' klien · piutang ' + fmtRupiah(g.totalOutstanding) + '</span></div>'
+          + '<div style="max-height:220px; overflow-y:auto; margin-top:4px;">'
+          + shown.map(c => '<div style="display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); font-size:12px;">'
+              + '<div style="min-width:0;"><b>' + escapeHTML(c.customerName) + '</b>'
+              + '<div class="faint" style="font-size:11px;">' + (c.telepon ? 'Telp ' + escapeHTML(c.telepon) + ' · ' : '') + (c.daysSinceFollowup == null ? 'belum pernah di-follow up' : 'follow up ' + c.daysSinceFollowup + ' hari lalu') + '</div></div>'
+              + '<div style="white-space:nowrap; font-weight:600;">' + (c.outstanding > 0 ? fmtRupiah(c.outstanding) : '-') + '</div></div>').join('')
+          + (g.clients.length > shown.length ? '<div class="faint" style="font-size:11px; padding-top:4px;">…dan ' + (g.clients.length - shown.length) + ' klien lainnya</div>' : '')
+          + '</div></div>';
+      }).join('')
+      + '<button class="btn btn-ghost btn-sm" data-action="orphan-load">🔄 Muat ulang</button>';
+  }
+  return '<div style="margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:10px;">'
+    + '<div style="font-weight:700; font-size:13px; margin-bottom:6px;">🧳 Klien yatim (sales sudah resign)</div>' + body + '</div>';
+}
+// Kalau akun yang sedang dipakai ternyata sudah ditandai Resign (Owner menandai saat user masih terbuka): keluar otomatis.
+function resignSelfCheck_(){
+  const me = state.currentUser ? findEmp(state.currentUser) : null;
+  if (!isResignedEmp_(me)) return false;
+  state.currentUser = null;
+  state.appTab = 'dashboard';
+  state.mnNotes = []; state.mnMyResponses = {}; state.mnModalOpen = false; state.mnEditingId = null;
+  state.overdueAlert = null; state.overdueAlertError = null; state.overdueAlertFetchedAt = 0; state.overdueAlertSig = null;
+  state.overdueAlertBusy = false; state.overdueSkipArmed = false;
+  teamReset_();
+  render();
+  showToast('Akun Anda sudah dinonaktifkan (resign). Hubungi Owner.');
+  return true;
+}
+
+// BARU (2026-12-11, RESIGN): getAllEmployees() = SEMUA karyawan (termasuk yang resign) -- dipakai Manajemen Staff,
+// pencarian nama/ID lama, dan filter sales di laporan. getEmployees() = HANYA yang masih aktif -- dipakai daftar login,
+// penugasan tugas, broadcast, dan semua pilihan "siapa" lainnya.
+function getAllEmployees(){
   const dynamic = (state.data && state.data.employees && state.data.employees.length) ? state.data.employees : [];
   if (dynamic.length) return [...dynamic].sort((a, b) => a.name.localeCompare(b.name));
   return [...EMPLOYEES].sort((a, b) => a.name.localeCompare(b.name));
 }
+function isResignedEmp_(e){ return !!e && e.status === 'Resign'; }
+function getEmployees(){
+  return getAllEmployees().filter(e => !isResignedEmp_(e));
+}
 function findEmpDynamic(id){ 
-  return getEmployees().find(e=>e.id===id); 
+  return getAllEmployees().find(e=>e.id===id); 
+}
+// Anggota tim untuk tampilan Task/Laporan: yang resign tidak ikut (kecuali diri sendiri).
+function teamIdsOf_(uid){
+  const base = TEAM_OF[uid] || [uid];
+  return base.filter(id => id === uid || !isResignedEmp_(findEmp(id)));
+}
+// Tanda "(Resign)" di samping nama sales pada kartu alert, kalau sales itu sudah resign.
+function resignTag_(name){
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return '';
+  const e = getAllEmployees().find(x => String(x.name || '').trim().toLowerCase() === n);
+  return isResignedEmp_(e) ? ' <span class="ovd-resign-tag">(Resign)</span>' : '';
 }
 
 /* ============================================================
@@ -10732,7 +10899,8 @@ function isAppAllowed(userId, appId){
 }
 function getSalesNames(){
   // Hanya staff yang punya akses QSales di qcoSystem-nya
-  const emps = getEmployees();
+  // 2026-12-11: termasuk yang sudah resign -- datanya masih perlu bisa difilter di laporan
+  const emps = getAllEmployees();
   return emps.filter(e => {
     const rules = String(e.qcoSystem || e.QcoSystem || '').toLowerCase();
     return rules.includes('sales') || rules.includes('qsales');
