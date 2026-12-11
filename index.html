@@ -501,6 +501,27 @@
   .ovd-lock-note{font-size:11.5px; color:#666; text-align:center; margin-top:8px;}
   body.ovd-locked{overflow:hidden !important;}
   body.ovd-locked .toast{z-index:10100;}
+
+  /* ---------- BARU (2026-12-11): Alert visit sales + follow up klien (Rizky & Owner) ---------- */
+  .tm-bar{height:7px; border-radius:99px; background:#F1DBD3; margin-top:7px; overflow:hidden;}
+  .tm-bar>i{display:block; height:100%; background:#C0281F; border-radius:99px;}
+  .ovd-client.handled .tm-bar>i{background:#5F7A4F;}
+  .tm-ok-line{font-size:12px; margin-top:10px; opacity:.95;}
+  .tm-sec-head{margin:14px 0 8px; padding:8px 10px; border-radius:10px; background:#F1DBD3; color:#8E1B14; font-size:13px; line-height:1.35;}
+  .tm-sec-head:first-child{margin-top:0;}
+  .tm-sec-head b{font-size:14px; font-weight:900; display:block;}
+  .tm-main{width:100%; border:0; cursor:pointer; font-family:inherit; font-weight:900; font-size:15px; padding:13px 12px; border-radius:12px; background:#B3261E; color:#fff; margin:0 0 10px;}
+  .tm-main:disabled{opacity:.65; cursor:default;}
+  .tm-fu-form{margin-top:10px; padding:10px; border-radius:10px; background:#FBF5F3; border:1px solid #E6CFC8;}
+  .tm-lbl{display:block; font-size:11.5px; font-weight:800; color:#6a3b34; margin:8px 0 3px;}
+  .tm-lbl:first-child{margin-top:0;}
+  .tm-input{width:100%; box-sizing:border-box; padding:9px 10px; border:1.5px solid #D9B8AE; border-radius:8px; font-family:inherit; font-size:16px; background:#fff; color:#222;}
+  .tm-input:focus{outline:2px solid #C0281F; outline-offset:1px;}
+  textarea.tm-input{resize:vertical; min-height:56px;}
+  .tm-alasan{display:none;}
+  .tm-fu-form.tm-term .tm-alasan{display:block;}
+  .tm-actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .tm-actions .ovd-btn{margin-top:0;}
 </style>
 <base target="_blank">
 <base target="_blank">
@@ -956,6 +977,9 @@ let state = {
   // BARU (2026-12-11): alert invoice terlewat > 7 hari (lihat ovdFetch_)
   overdueAlert: null, overdueAlertError: null, overdueAlertLoading: false, overdueAlertFetchedAt: 0, overdueAlertBusy: false,
   overdueAlertSig: null, overdueSkipArmed: false, ovdNoDlOpen: false, ovdListOpen: false,
+  // BARU (2026-12-11): alert visit sales + follow up klien (Rizky & Owner) -- lihat teamFetch_
+  teamAlert: null, teamAlertError: null, teamAlertLoading: false, teamAlertFetchedAt: 0, teamAlertSig: null, teamReqSeq: 0,
+  teamFuOpen: '', teamFu: {}, teamFuBusy: '', tmVisitOpen: false, tmFuListOpen: false,
   absensiReportData: null,
   absensiReportLoading: false,
   absensiReportError: null,
@@ -1398,14 +1422,45 @@ function qsystemDoLoginWithRetry_(empId, pin, pinInput, attempt){
    - Layar terkunci penuh (menutup seluruh QSystem) sampai: Rizky/Fahmi/Owner
      klik "Kirim Reminder ke semua Sales", Sales klik "Konfirmasi".
    - GAGAL-TERBUKA: kalau data gagal dimuat, halaman TIDAK dikunci.
+
+   BARU (2026-12-11, tambahan): ALERT VISIT SALES + FOLLOW UP KLIEN
+   (hanya Rizky & Owner). Backend: getTeamAlerts / sendVisitReminders /
+   skipAllAlerts (08_QFinance.gs); follow up disimpan lewat saveFollowupLog yang
+   sudah ada. Layar terkunci yang SAMA menampilkan semua bagian yang menunggu
+   (piutang, visit, follow up). Owner: satu tombol "Lewati sementara" 24 jam
+   untuk semuanya.
    ============================================================ */
 let ovdLockSig_ = '';
 let ovdSkipTimer_ = null;
 
-function ovdLockActive_(){
-  const a = state.overdueAlert;
-  return !!(state.currentUser && a && a.locked === true && a.userId === state.currentUser);
+/* ---------- Siapa yang kena alert visit/follow up (server tetap memutuskan) ---------- */
+function teamApplicable_(){
+  const emp = findEmp(state.currentUser);
+  if (!emp) return false;
+  const id = String(emp.id || '').toLowerCase();
+  return id === 'rizky' || id === 'owner' || String(emp.role || '').toLowerCase() === 'owner';
 }
+function teamReset_(){
+  state.teamAlert = null; state.teamAlertError = null; state.teamAlertFetchedAt = 0; state.teamAlertSig = null;
+  state.teamAlertLoading = false; state.teamReqSeq = (state.teamReqSeq || 0) + 1;
+  state.teamFuOpen = ''; state.teamFu = {}; state.teamFuBusy = ''; state.tmVisitOpen = false; state.tmFuListOpen = false;
+}
+
+// Bagian apa saja yang SEKARANG mengunci layar ini (kosong semua = tidak terkunci)
+function ovdParts_(){
+  const uid = state.currentUser, a = state.overdueAlert, t = state.teamAlert;
+  const od = !!(uid && a && a.locked === true && a.userId === uid);
+  const tm = !!(uid && t && t.applicable && t.locked === true && t.userId === uid);
+  return {
+    pend: od ? (a.clients || []).filter(c => !c.handled) : [],
+    vis: (tm && t.visit && t.visit.ok) ? (t.visit.items || []).filter(x => !x.handled) : [],
+    fus: (tm && t.followup && t.followup.ok) ? (t.followup.clients || []) : []
+  };
+}
+function ovdLockActive_(){ const p = ovdParts_(); return (p.pend.length + p.vis.length + p.fus.length) > 0; }
+function ovdOverdueLocked_(){ return ovdParts_().pend.length > 0; }
+function teamLockActive_(){ const p = ovdParts_(); return (p.vis.length + p.fus.length) > 0; }
+
 function ovdFmtWhen_(iso){
   if (!iso) return '';
   const d = new Date(iso);
@@ -1416,7 +1471,9 @@ function ovdRp_(n){ return (Number(n) > 0) ? fmtRupiah(n) : ''; }
 
 async function ovdFetch_(force){
   const uid = state.currentUser;
-  if (!uid || state.overdueAlertLoading) return;
+  if (!uid) return;
+  teamFetch_(force); // alert visit & follow up (hanya Rizky/Owner; fungsi itu memeriksa sendiri), tidak ditunggu
+  if (state.overdueAlertLoading) return;
   if (!force && state.overdueAlertFetchedAt && (Date.now() - state.overdueAlertFetchedAt) < 25000) return;
   state.overdueAlertLoading = true;
   let changed = false;
@@ -1444,7 +1501,41 @@ async function ovdFetch_(force){
   }
 }
 
-// Kirim Reminder / Konfirmasi / Lewati. Server membalas alert yang sudah diperbarui.
+// Alert visit & follow up. force = abaikan jeda 25 detik DAN abaikan permintaan lama yang masih berjalan.
+async function teamFetch_(force){
+  const uid = state.currentUser;
+  if (!uid || !teamApplicable_()) return;
+  if (!force && (state.teamAlertLoading || (state.teamAlertFetchedAt && (Date.now() - state.teamAlertFetchedAt) < 25000))) return;
+  const seq = (state.teamReqSeq = (state.teamReqSeq || 0) + 1);
+  state.teamAlertLoading = true;
+  let changed = false;
+  try {
+    const res = await apiCall('getTeamAlerts', { requestingUserId: uid });
+    if (state.currentUser !== uid || seq !== state.teamReqSeq) return; // sudah ada permintaan yang lebih baru / ganti user
+    if (res && res.success) {
+      const sig = JSON.stringify(Object.assign({}, res, { asOf: null }));
+      changed = (sig !== state.teamAlertSig) || !!state.teamAlertError;
+      state.teamAlert = res;
+      state.teamAlertSig = sig;
+      state.teamAlertError = null;
+      state.teamAlertFetchedAt = Date.now();
+    } else {
+      throw new Error((res && res.error) || 'respons kosong');
+    }
+  } catch (e) {
+    if (seq !== state.teamReqSeq) return;
+    changed = (state.teamAlertError !== ((e && e.message) || 'gagal memuat'));
+    state.teamAlertError = (e && e.message) || 'gagal memuat';
+    console.error('[QSystem] Alert visit/follow up gagal dimuat:', e);
+  } finally {
+    if (seq === state.teamReqSeq) {
+      state.teamAlertLoading = false;
+      if (changed && state.currentUser === uid) render();
+    }
+  }
+}
+
+// Kirim Reminder / Konfirmasi / Lewati. Server membalas alert yang sudah diperbarui (alert = piutang, team = visit & follow up).
 function ovdAct_(fn, extra){
   const uid = state.currentUser;
   if (!uid || state.overdueAlertBusy) return;
@@ -1453,17 +1544,21 @@ function ovdAct_(fn, extra){
   apiCall(fn, Object.assign({ requestingUserId: uid }, extra || {})).then(res => {
     state.overdueAlertBusy = false;
     if (state.currentUser !== uid) return;
-    if (res && res.success) {
-      if (res.alert && res.alert.success) {
-        state.overdueAlert = res.alert;
-        state.overdueAlertSig = JSON.stringify(Object.assign({}, res.alert, { asOf: null }));
-        state.overdueAlertError = null;
-        state.overdueAlertFetchedAt = Date.now();
-      }
-      showToast(res.message || 'Berhasil');
-    } else {
-      showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
+    if (res && res.alert && res.alert.success) {
+      state.overdueAlert = res.alert;
+      state.overdueAlertSig = JSON.stringify(Object.assign({}, res.alert, { asOf: null }));
+      state.overdueAlertError = null;
+      state.overdueAlertFetchedAt = Date.now();
     }
+    if (res && res.team && res.team.success) {
+      state.teamAlert = res.team;
+      state.teamAlertSig = JSON.stringify(Object.assign({}, res.team, { asOf: null }));
+      state.teamAlertError = null;
+      state.teamAlertFetchedAt = Date.now();
+      state.teamReqSeq = (state.teamReqSeq || 0) + 1; // hasil permintaan lama yang masih berjalan jangan menimpa ini
+    }
+    if (res && res.success) showToast(res.message || 'Berhasil');
+    else showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
     render();
   }).catch(err => {
     state.overdueAlertBusy = false;
@@ -1477,8 +1572,8 @@ function ovdClientHTML_(c, role, showSend){
   let chip;
   if (manager) {
     chip = c.handled
-      ? '<span class="ovd-chip ok">✔ Reminder terkirim ' + escapeHTML(ovdFmtWhen_(c.remindedAt)) + (c.remindedBy ? ' · ' + escapeHTML(c.remindedBy) : '') + '</span>'
-      : '<span class="ovd-chip">⏰ Belum di-Reminder</span>';
+      ? '<span class="ovd-chip ok">✔ Anda sudah Reminder ' + escapeHTML(ovdFmtWhen_(c.myAckAt)) + '</span>'
+      : '<span class="ovd-chip">⏰ Belum Anda Reminder</span>';
   } else {
     chip = c.handled
       ? '<span class="ovd-chip ok">✔ Sudah dikonfirmasi ' + escapeHTML(ovdFmtWhen_(c.confirmedAt)) + '</span>'
@@ -1492,6 +1587,8 @@ function ovdClientHTML_(c, role, showSend){
   const sub = [];
   if (manager && c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName));
   if (manager && c.confirmedAt) sub.push('Sales sudah konfirmasi ✔');
+  if (manager && c.remindedAt) sub.push('✉ Sudah dikirim ke sales ' + escapeHTML(ovdFmtWhen_(c.remindedAt)) + (c.remindedBy ? ' oleh ' + escapeHTML(c.remindedBy) : '')
+    + (c.handled ? '' : ' — klik Reminder Anda hanya dicatat, tidak dikirim ulang'));
   return '<div class="ovd-client' + (c.handled ? ' handled' : '') + '">'
     + '<div class="ovd-client-top"><div class="ovd-cname">' + escapeHTML(c.customerName) + '</div>' + chip + '</div>'
     + (sub.length ? '<div class="ovd-sub">' + sub.join(' · ') + '</div>' : '')
@@ -1502,6 +1599,139 @@ function ovdClientHTML_(c, role, showSend){
         : '')
     + '</div>';
 }
+
+/* ---------- Visit: satu baris per sales ---------- */
+function tmVisitRowHTML_(x, showSend){
+  const pct = x.target > 0 ? Math.min(100, Math.round((x.count / x.target) * 100)) : 0;
+  const chip = x.handled
+    ? '<span class="ovd-chip ok">✔ Anda sudah Reminder ' + escapeHTML(ovdFmtWhen_(x.myAckAt)) + '</span>'
+    : '<span class="ovd-chip">⏰ Belum Anda Reminder</span>';
+  const sentLine = x.remindedAt
+    ? '<div class="ovd-sub">✉ Catatan sudah dikirim ke sales ' + escapeHTML(ovdFmtWhen_(x.remindedAt)) + (x.remindedBy ? ' oleh ' + escapeHTML(x.remindedBy) : '')
+      + (x.handled ? '' : ' — klik Reminder Anda hanya dicatat, tidak dikirim ulang') + '</div>'
+    : '';
+  return '<div class="ovd-client' + (x.handled ? ' handled' : '') + '" data-tm-visit="' + escapeHTML(x.salesId) + '">'
+    + '<div class="ovd-client-top"><div class="ovd-cname">' + escapeHTML(x.salesName) + '</div>' + chip + '</div>'
+    + '<div class="ovd-sub"><b>' + x.count + '</b> dari <b>' + x.target + '</b> visit · kurang <b style="color:#B3261E;">' + x.gap + '</b></div>'
+    + sentLine
+    + '<div class="tm-bar"><i style="width:' + pct + '%;"></i></div>'
+    + (showSend && !x.handled
+        ? '<button class="ovd-btn" data-action="tm-visit-send" data-sales="' + escapeHTML(x.salesName) + '"' + (state.overdueAlertBusy ? ' disabled' : '') + '>⏰ Reminder ke ' + escapeHTML(x.salesName) + '</button>'
+        : '')
+    + '</div>';
+}
+
+/* ---------- Follow up: draf formulir per klien (tersimpan di state supaya tidak hilang saat layar dirender ulang) ---------- */
+function teamFuDraft_(name){
+  if (!state.teamFu) state.teamFu = {};
+  if (!state.teamFu[name]) {
+    const t = state.teamAlert;
+    state.teamFu[name] = { status: '', tanggal: (t && t.todayKey) || '', catatan: '', alasan: '' };
+  }
+  return state.teamFu[name];
+}
+function teamFuFormHTML_(c, fu){
+  const d = teamFuDraft_(c.customerName);
+  const n = escapeHTML(c.customerName);
+  const busy = state.teamFuBusy === c.customerName;
+  const term = d.status === fu.terminatedStatus;
+  const t = state.teamAlert;
+  return '<div class="tm-fu-form' + (term ? ' tm-term' : '') + '" data-tm-form="' + n + '">'
+    + '<label class="tm-lbl">Tanggal kontak</label>'
+    + '<input class="tm-input" type="date" data-tm-field="tanggal" data-tm-name="' + n + '" value="' + escapeHTML(d.tanggal) + '"' + ((t && t.todayKey) ? ' max="' + escapeHTML(t.todayKey) + '"' : '') + '>'
+    + '<label class="tm-lbl">Hasil follow up</label>'
+    + '<select class="tm-input" data-tm-field="status" data-tm-name="' + n + '"><option value="">— Pilih hasil —</option>'
+    + (fu.statusOptions || []).map(o => '<option value="' + escapeHTML(o) + '"' + (d.status === o ? ' selected' : '') + '>' + escapeHTML(o) + '</option>').join('')
+    + '</select>'
+    + '<label class="tm-lbl">Catatan hasil kontak (minimal ' + fu.minCatatan + ' huruf)</label>'
+    + '<textarea class="tm-input" rows="2" data-tm-field="catatan" data-tm-name="' + n + '" placeholder="Apa hasil pembicaraan dengan klien?">' + escapeHTML(d.catatan) + '</textarea>'
+    + '<div class="tm-alasan"><label class="tm-lbl">Alasan Terminate — klien ini dianggap sudah BUKAN klien lagi (minimal ' + fu.minAlasan + ' huruf)</label>'
+    + '<textarea class="tm-input" rows="2" data-tm-field="alasan" data-tm-name="' + n + '" placeholder="Kenapa klien ini berhenti?">' + escapeHTML(d.alasan) + '</textarea></div>'
+    + '<div class="tm-actions"><button class="ovd-btn" data-action="tm-fu-save" data-name="' + n + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : '💾 Simpan follow up') + '</button>'
+    + '<button class="ovd-btn ghost" data-action="tm-fu-close"' + (busy ? ' disabled' : '') + '>Batal</button></div>'
+    + '</div>';
+}
+function teamFuRowHTML_(c, fu){
+  const n = escapeHTML(c.customerName);
+  const isOpen = state.teamFuOpen === c.customerName;
+  const late = (c.daysSince == null) ? 'Belum pernah di-follow up' : ('Terakhir ' + c.daysSince + ' hari lalu');
+  const sub = [];
+  if (c.salesName) sub.push('Sales: ' + escapeHTML(c.salesName));
+  if (c.telepon) sub.push('Telp: ' + escapeHTML(c.telepon));
+  if (c.lastStatus) sub.push('Status terakhir: ' + escapeHTML(c.lastStatus));
+  return '<div class="ovd-client" data-tm-fu="' + n + '">'
+    + '<div class="ovd-client-top"><div class="ovd-cname">' + n + '</div><span class="ovd-chip">' + escapeHTML(late) + '</span></div>'
+    + (sub.length ? '<div class="ovd-sub">' + sub.join(' · ') + '</div>' : '')
+    + (isOpen ? teamFuFormHTML_(c, fu) : '<button class="ovd-btn" data-action="tm-fu-open" data-name="' + n + '">📝 Isi follow up</button>')
+    + '</div>';
+}
+
+// Simpan follow up lewat saveFollowupLog (fungsi yang sama dengan tab Follow Up). Klien langsung hilang dari daftar kalau berhasil.
+function teamFuSave_(name){
+  const t = state.teamAlert, uid = state.currentUser;
+  if (!uid || !t || !t.followup || !t.followup.ok || state.teamFuBusy) return;
+  const fu = t.followup;
+  const client = (fu.clients || []).find(c => c.customerName === name);
+  const d = state.teamFu && state.teamFu[name];
+  if (!client || !d) return;
+  const status = String(d.status || '').trim(), tanggal = String(d.tanggal || '').trim();
+  const catatan = String(d.catatan || '').trim(), alasan = String(d.alasan || '').trim();
+  const isTerm = status === fu.terminatedStatus;
+  if (!tanggal) { showToast('Tanggal kontak wajib diisi'); return; }
+  if (!status) { showToast('Pilih hasil follow up dulu'); return; }
+  if (catatan.length < fu.minCatatan) { showToast('Catatan hasil kontak wajib diisi (minimal ' + fu.minCatatan + ' huruf)'); return; }
+  if (isTerm && alasan.length < fu.minAlasan) { showToast('Alasan terminate wajib diisi (minimal ' + fu.minAlasan + ' huruf)'); return; }
+  if (isTerm && !confirm('Terminate "' + name + '"?\n\nDia dianggap sudah BUKAN klien lagi dan tidak akan muncul di Follow Up Klien.\n\nAlasan: ' + alasan)) return;
+  state.teamFuBusy = name;
+  render();
+  apiCall('saveFollowupLog', { customerName: name, salesName: client.salesName || '', tanggalKontak: tanggal, hasilKontak: catatan, status, alasanTerminate: isTerm ? alasan : '', requestingUserId: uid }).then(res => {
+    state.teamFuBusy = '';
+    if (state.currentUser !== uid) return;
+    if (res && res.success) {
+      showToast(res.message || 'Catatan follow up tersimpan');
+      delete state.teamFu[name];
+      state.teamFuOpen = '';
+      // klien langsung hilang dari daftar; server memastikan lewat teamFetch_ di bawah
+      const cur = state.teamAlert;
+      if (cur && cur.followup && cur.followup.ok) {
+        cur.followup.clients = (cur.followup.clients || []).filter(c => c.customerName !== name);
+        cur.followup.pendingCount = cur.followup.clients.length;
+        const vp = (cur.visit && cur.visit.ok) ? cur.visit.pendingCount : 0;
+        if (vp + cur.followup.pendingCount === 0) cur.locked = false;
+      }
+      state.teamReqSeq = (state.teamReqSeq || 0) + 1;
+      if (state.followupHistory) delete state.followupHistory[name];
+      if (state.fuReport) state.fuReport.data = null;
+      state.followupData = null; // tab Follow Up memuat ulang
+      teamFetch_(true);
+    } else {
+      showToast('Gagal: ' + ((res && res.error) || 'coba lagi'));
+    }
+    render();
+  }).catch(err => {
+    state.teamFuBusy = '';
+    showToast('Gagal menyimpan: ' + ((err && err.message) || 'coba lagi'));
+    if (state.currentUser === uid) render();
+  });
+}
+
+// Ketikan di formulir follow up disimpan ke state TANPA render ulang (supaya kursor & fokus tidak hilang)
+function tmFuSet_(name, field, value){ const d = teamFuDraft_(name); d[field] = value; }
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.tmField) return;
+  tmFuSet_(el.dataset.tmName, el.dataset.tmField, el.value);
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el || !el.dataset || !el.dataset.tmField) return;
+  tmFuSet_(el.dataset.tmName, el.dataset.tmField, el.value);
+  if (el.dataset.tmField === 'status') {
+    const form = el.closest ? el.closest('.tm-fu-form') : null;
+    const fu = state.teamAlert && state.teamAlert.followup;
+    if (form && fu) form.classList.toggle('tm-term', el.value === fu.terminatedStatus);
+  }
+});
 
 // Kartu di paling atas Beranda (+ daftar abu-abu "belum ada jatuh tempo" + peringatan Owner)
 function ovdCardHTML_(){
@@ -1525,13 +1755,13 @@ function ovdCardHTML_(){
       + '<div class="ovd-title"><span class="ovd-siren">🚨</span><span>INVOICE TERLEWAT LEBIH DARI 7 HARI</span></div>'
       + '<div class="ovd-sub-big"><b>' + clients.length + ' klien</b> · <b>' + (s.invoiceCount || 0) + ' invoice</b> · Total piutang klien <b>' + escapeHTML(fmtRupiah(s.totalRp || 0)) + '</b></div>'
       + (allDone
-          ? '<div class="ovd-status ok">✔ ' + (manager ? 'Semua klien sudah di-Reminder' : 'Semua sudah Anda konfirmasi') + ' — alert muncul lagi tiap 7 hari selama belum lunas</div>'
-          : '<div class="ovd-status">' + pending + ' klien ' + (manager ? 'belum di-Reminder' : 'belum Anda konfirmasi') + '</div>')
+          ? '<div class="ovd-status ok">✔ ' + (manager ? 'Semua klien sudah Anda Reminder' : 'Semua sudah Anda konfirmasi') + ' — alert muncul lagi tiap 7 hari selama belum lunas</div>'
+          : '<div class="ovd-status">' + pending + ' klien ' + (manager ? 'belum Anda Reminder' : 'belum Anda konfirmasi') + '</div>')
       + ((allDone && !state.ovdListOpen) ? '' : '<div class="ovd-list">' + clients.map(c => ovdClientHTML_(c, a.role, true)).join('') + '</div>')
       + (allDone
           ? '<button class="ovd-btn" style="background:rgba(255,255,255,.18); width:100%; padding:9px; font-size:12.5px;" data-action="ovd-toggle-list">' + (state.ovdListOpen ? 'Sembunyikan daftar klien ▲' : 'Lihat ' + clients.length + ' klien ▼') + '</button>'
           : '')
-      + (!allDone && !ovdLockActive_()
+      + (!allDone && !ovdOverdueLocked_()
           ? (manager
               ? '<button class="ovd-btn" style="background:#fff; color:#8E1B14; width:100%; padding:11px; font-size:14px;" data-action="ovd-send"' + (state.overdueAlertBusy ? ' disabled' : '') + '>⏰ Kirim Reminder ke semua Sales (' + pending + ' klien)</button>'
               : '<button class="ovd-btn" style="background:#fff; color:#8E1B14; width:100%; padding:11px; font-size:14px;" data-action="ovd-confirm"' + (state.overdueAlertBusy ? ' disabled' : '') + '>✅ Konfirmasi</button>')
@@ -1570,35 +1800,137 @@ function ovdCardHTML_(){
   return html;
 }
 
-// Layar terkunci penuh
+// Kartu merah Visit + Follow up di Beranda (hanya Rizky & Owner)
+function teamCardsHTML_(){
+  if (!teamApplicable_()) return '';
+  const t = state.teamAlert;
+  const emp = findEmp(state.currentUser);
+  const isOwner = !!emp && emp.role === 'owner';
+  const warn = msg => '<div class="ovd-warn">⚠ ' + msg + '</div>';
+  let html = '';
+  if (!t || t.userId !== state.currentUser) {
+    if (isOwner && state.teamAlertError) html += warn('Alert visit &amp; follow up gagal dimuat (' + escapeHTML(state.teamAlertError) + '). Halaman TIDAK dikunci.');
+    return html;
+  }
+  if (!t.applicable) return '';
+  const v = t.visit, f = t.followup;
+  const locked = teamLockActive_();
+
+  if (isOwner && v && v.ok === false) html += warn('Visit sales gagal dihitung (' + escapeHTML(v.error || '') + '). Bagian ini TIDAK mengunci layar.');
+  if (isOwner && f && f.ok === false) html += warn('Follow up klien gagal dihitung (' + escapeHTML(f.error || '') + '). Bagian ini TIDAK mengunci layar.');
+
+  if (v && v.ok && (v.items || []).length) {
+    const pending = v.items.filter(x => !x.handled).length;
+    const allDone = pending === 0;
+    html += '<div class="ovd-card' + (allDone ? ' ovd-calm' : '') + '" id="tm-visit-card">'
+      + '<div class="ovd-title"><span class="ovd-siren">📍</span><span>VISIT SALES DI BAWAH TARGET</span></div>'
+      + '<div class="ovd-sub-big"><b>' + v.items.length + ' sales</b> kurang · target sampai kemarin <b>' + v.target + ' visit</b> (' + v.workdays + ' hari kerja × ' + v.dailyTarget + ' visit, ' + escapeHTML(v.monthLabel || '') + ')</div>'
+      + (allDone
+          ? '<div class="ovd-status ok">✔ Semua sales sudah Anda Reminder — muncul lagi 7 hari kemudian kalau masih kurang</div>'
+          : '<div class="ovd-status">' + pending + ' sales belum Anda Reminder</div>')
+      + ((allDone && !state.tmVisitOpen) ? '' : '<div class="ovd-list">' + v.items.map(x => tmVisitRowHTML_(x, true)).join('') + '</div>')
+      + ((v.okList || []).length ? '<div class="tm-ok-line">✔ Sudah mencapai target: ' + v.okList.map(x => escapeHTML(x.salesName) + ' ' + x.count + '/' + x.target).join(' · ') + '</div>' : '')
+      + (allDone
+          ? '<button class="ovd-btn" style="background:rgba(255,255,255,.18); width:100%; padding:9px; font-size:12.5px;" data-action="tm-toggle-visit">' + (state.tmVisitOpen ? 'Sembunyikan daftar sales ▲' : 'Lihat ' + v.items.length + ' sales ▼') + '</button>'
+          : '')
+      + (!allDone && !locked
+          ? '<button class="ovd-btn" style="background:#fff; color:#8E1B14; width:100%; padding:11px; font-size:14px;" data-action="tm-visit-send"' + (state.overdueAlertBusy ? ' disabled' : '') + '>⏰ Kirim Reminder Visit ke Sales (' + pending + ' sales)</button>'
+          : '')
+      + '</div>';
+  }
+
+  if (f && f.ok && (f.clients || []).length) {
+    const n = f.clients.length, never = f.clients.filter(c => c.daysSince == null).length;
+    const open = !!state.tmFuListOpen && !locked;
+    html += '<div class="ovd-card" id="tm-fu-card">'
+      + '<div class="ovd-title"><span class="ovd-siren">📞</span><span>FOLLOW UP KLIEN TERLAMBAT</span></div>'
+      + '<div class="ovd-sub-big"><b>' + n + ' klien</b> belum di-follow up lebih dari 7 hari' + (never ? ' · <b>' + never + '</b> belum pernah' : '') + '</div>'
+      + '<div class="ovd-status">Follow up minimal seminggu sekali · klien Terminated tidak dihitung</div>'
+      + (open ? '<div class="ovd-list">' + f.clients.map(c => teamFuRowHTML_(c, f)).join('') + '</div>' : '')
+      + (locked
+          ? '<div class="tm-ok-line">Isi follow up lewat layar terkunci.</div>'
+          : '<button class="ovd-btn" style="background:rgba(255,255,255,.18); width:100%; padding:9px; font-size:12.5px;" data-action="tm-toggle-fu">' + (open ? 'Sembunyikan daftar klien ▲' : 'Lihat ' + n + ' klien &amp; isi follow up ▼') + '</button>')
+      + '</div>';
+  }
+  if (isOwner && state.teamAlertError) html += warn('Pembaruan alert visit &amp; follow up terakhir gagal (' + escapeHTML(state.teamAlertError) + '). Yang tampil adalah data sebelumnya.');
+  return html;
+}
+
+// Layar terkunci penuh: semua bagian yang menunggu (piutang, visit, follow up) dalam SATU layar
 function ovdLockHTML_(){
-  const a = state.overdueAlert;
-  const manager = a.role === 'manager';
-  const pendingList = (a.clients || []).filter(c => !c.handled);
-  const n = pendingList.length;
-  const pendInv = pendingList.reduce((x, c) => x + (c.invoices || []).length, 0);
-  const pendRp = pendingList.reduce((x, c) => x + (Number(c.outstanding) || 0), 0);
+  const p = ovdParts_();
+  const a = state.overdueAlert, t = state.teamAlert;
+  const manager = !!a && a.role === 'manager';
   const busy = !!state.overdueAlertBusy;
-  const title = manager
-    ? '🚨 ' + n + ' klien belum di-Reminder — invoice terlewat lebih dari 7 hari'
-    : '🚨 ' + n + ' klien Anda — invoice terlewat lebih dari 7 hari';
-  const desc = manager
-    ? 'Layar ini terkunci sampai Reminder dikirim ke Sales. Reminder juga langsung muncul di halaman QSales milik Sales.'
-    : 'Layar ini terkunci sampai Anda klik Konfirmasi. Segera hubungi klien di bawah ini untuk menagih.';
-  const mainBtn = manager
-    ? '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-send"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Mengirim…' : '⏰ Kirim Reminder ke semua Sales (' + n + ' klien)') + '</button>'
-    : '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-confirm"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : '✅ Konfirmasi — saya sudah tahu & akan menagih') + '</button>';
-  const skip = a.isOwner
+  const nSec = (p.pend.length ? 1 : 0) + (p.vis.length ? 1 : 0) + (p.fus.length ? 1 : 0);
+  const multi = nSec > 1;
+  const isOwner = !!((a && a.isOwner) || (t && t.isOwner));
+  const pendInv = p.pend.reduce((x, c) => x + (c.invoices || []).length, 0);
+  const pendRp = p.pend.reduce((x, c) => x + (Number(c.outstanding) || 0), 0);
+  const v = (t && t.visit) || {}, f = (t && t.followup) || {};
+
+  let title, desc, extra = '';
+  if (multi) {
+    const names = [];
+    if (p.pend.length) names.push('Invoice terlewat (' + p.pend.length + ' klien)');
+    if (p.vis.length) names.push('Visit sales kurang (' + p.vis.length + ' sales)');
+    if (p.fus.length) names.push('Follow up klien (' + p.fus.length + ' klien)');
+    title = '🚨 ' + nSec + ' hal harus ditangani sebelum QSystem bisa dipakai';
+    desc = 'Selesaikan semua bagian di bawah ini. Layar terbuka otomatis setelah selesai.';
+    extra = '<p><b>' + escapeHTML(names.join(' · ')) + '</b></p>';
+  } else if (p.pend.length) {
+    title = manager
+      ? '🚨 ' + p.pend.length + ' klien belum Anda Reminder — invoice terlewat lebih dari 7 hari'
+      : '🚨 ' + p.pend.length + ' klien Anda — invoice terlewat lebih dari 7 hari';
+    desc = manager
+      ? 'Layar ini terkunci sampai ANDA klik Reminder (klik rekan tidak membuka kunci Anda). Pesan ke Sales hanya terkirim sekali — kalau rekan sudah mengirimnya, klik Anda hanya dicatat.'
+      : 'Layar ini terkunci sampai Anda klik Konfirmasi. Segera hubungi klien di bawah ini untuk menagih.';
+    extra = '<p><b>' + escapeHTML(fmtRupiah(pendRp)) + '</b> total piutang klien · ' + pendInv + ' invoice terlewat</p>';
+  } else if (p.vis.length) {
+    title = '🚨 ' + p.vis.length + ' sales belum Anda Reminder — visit di bawah target';
+    desc = 'Layar ini terkunci sampai ANDA klik Reminder Visit (klik rekan tidak membuka kunci Anda). Catatan ke sales hanya terkirim sekali — kalau rekan sudah mengirimnya, klik Anda hanya dicatat.';
+    extra = '<p>Target sampai kemarin: <b>' + v.target + ' visit</b> per sales (' + v.workdays + ' hari kerja × ' + v.dailyTarget + ' visit, ' + escapeHTML(v.monthLabel || '') + ')</p>';
+  } else {
+    title = '🚨 ' + p.fus.length + ' klien belum di-follow up lebih dari 7 hari';
+    desc = 'Layar ini terkunci sampai follow up setiap klien di bawah ini dicatat (atau klien ditandai Terminated kalau sudah berhenti).';
+  }
+
+  const secHead = (ttl, sub) => '<div class="tm-sec-head"><b>' + ttl + '</b>' + (sub ? escapeHTML(sub) : '') + '</div>';
+  let body = '';
+  if (p.pend.length) {
+    if (multi) body += secHead('💰 Invoice terlewat lebih dari 7 hari', p.pend.length + ' klien · ' + fmtRupiah(pendRp) + ' · tombol Reminder ada di bagian bawah layar');
+    body += p.pend.map(c => ovdClientHTML_(c, a.role, false)).join('');
+  }
+  if (p.vis.length) {
+    if (multi) body += secHead('📍 Visit sales di bawah target', 'Target sampai kemarin ' + v.target + ' visit per sales (' + v.workdays + ' hari kerja × ' + v.dailyTarget + ')');
+    body += '<button class="tm-main" data-action="tm-visit-send"' + (!p.pend.length ? ' data-ovd-primary="1"' : '') + (busy ? ' disabled' : '') + '>'
+      + (busy ? 'Mengirim…' : '⏰ Kirim Reminder Visit ke Sales (' + p.vis.length + ' sales)') + '</button>';
+    body += p.vis.map(x => tmVisitRowHTML_(x, false)).join('');
+  }
+  if (p.fus.length) {
+    if (multi) body += secHead('📞 Follow up klien terlambat', p.fus.length + ' klien · ketuk "Isi follow up" pada tiap klien');
+    else body += '<div class="tm-sec-head"><b>Ketuk "Isi follow up" pada tiap klien</b>Klien hilang dari daftar setelah dicatat. Untuk klien yang sudah berhenti, pilih hasil "Terminated" dan isi alasannya.</div>';
+    body += p.fus.map(c => teamFuRowHTML_(c, f)).join('');
+  }
+
+  let mainBtn = '';
+  if (p.pend.length) {
+    const lbl = multi ? 'Kirim Reminder Piutang ke Sales (' + p.pend.length + ' klien)' : 'Kirim Reminder ke semua Sales (' + p.pend.length + ' klien)';
+    mainBtn = manager
+      ? '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-send"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Mengirim…' : '⏰ ' + lbl) + '</button>'
+      : '<button class="ovd-main" data-ovd-primary="1" data-action="ovd-confirm"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Menyimpan…' : '✅ Konfirmasi — saya sudah tahu & akan menagih') + '</button>';
+  }
+  const skip = isOwner
     ? '<button class="ovd-skip' + (state.overdueSkipArmed ? ' armed' : '') + '" data-action="ovd-skip"' + (busy ? ' disabled' : '') + '>'
-      + (state.overdueSkipArmed ? 'Yakin? Ketuk sekali lagi untuk lewati 24 jam (dicatat)' : 'Lewati sementara (24 jam, hanya Owner)') + '</button>'
+      + (state.overdueSkipArmed ? 'Yakin? Ketuk sekali lagi untuk lewati 24 jam (dicatat)' : 'Lewati sementara' + (multi || !p.pend.length ? ' semua alert' : '') + ' (24 jam, hanya Owner)') + '</button>'
     : '';
+  const note = (p.pend.length && !multi) ? 'Alert ini muncul lagi tiap 7 hari selama invoice belum lunas.' : 'Alert ini muncul lagi tiap 7 hari selama masalahnya belum selesai.';
   return '<div class="ovd-lock" role="alertdialog" aria-modal="true" aria-labelledby="ovd-lock-title">'
     + '<div class="ovd-lock-box">'
-    +   '<div class="ovd-lock-head"><h2 id="ovd-lock-title">' + escapeHTML(title) + '</h2><p>' + escapeHTML(desc) + '</p>'
-    +   '<p><b>' + escapeHTML(fmtRupiah(pendRp)) + '</b> total piutang klien · ' + pendInv + ' invoice terlewat</p></div>'
-    +   '<div class="ovd-lock-list">' + pendingList.map(c => ovdClientHTML_(c, a.role, false)).join('') + '</div>'
+    +   '<div class="ovd-lock-head"><h2 id="ovd-lock-title">' + escapeHTML(title) + '</h2><p>' + escapeHTML(desc) + '</p>' + extra + '</div>'
+    +   '<div class="ovd-lock-list">' + body + '</div>'
     +   '<div class="ovd-lock-foot">' + mainBtn + skip
-    +   '<div class="ovd-lock-note">Alert ini muncul lagi tiap 7 hari selama invoice belum lunas.</div></div>'
+    +   '<div class="ovd-lock-note">' + note + '</div></div>'
     + '</div></div>';
 }
 
@@ -1616,6 +1948,9 @@ function renderOverdueLock_(){
   document.body.classList.add('ovd-locked');
   if (appEl) appEl.setAttribute('inert', '');
   document.querySelectorAll('#qsystem-modal-overlay,#mn-modal-overlay,#penagihan-modal-overlay,#followup-modal-overlay').forEach(el => el.setAttribute('inert', ''));
+  // sedang mengetik di formulir follow up: jangan bongkar layarnya (kursor & isian akan hilang); dirender ulang setelah selesai
+  const ae = document.activeElement;
+  if (existing && ae && existing.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
   const html = ovdLockHTML_();
   if (existing && ovdLockSig_ === html) return;
   const oldList = existing && existing.querySelector('.ovd-lock-list');
@@ -2161,6 +2496,7 @@ function dashboardHTML(){
 
   return `
     ${ovdCardHTML_()}
+    ${teamCardsHTML_()}
     ${mnBannerHTML()}
     <div class="greeting">Halo, ${emp.name} 👋</div>
     <div class="greeting-sub">${emp.jabatan} · ${DEPT_NAMES[emp.dept]}</div>
@@ -4670,7 +5006,7 @@ function pnFollowupLineHTML_(c, ready){
    Kartu di Pengaturan. Angka dihitung KODE di server dari sheet GL (18_OwnerFinanceAnalytics.gs);
    AI hanya menerima ringkasan tabel (bukan transaksi mentah). Server menolak non-owner.
    ============================================================ */
-const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan+alert-invoice';
+const UI_HTML_VERSION = '2026-12-11 nama-lengkap+proyeksi-gb+analisis-keuangan+alert-invoice+alert-visit-followup+reminder-per-orang';
 const OA_BULAN_OPTS = [['6', '6 bulan'], ['12', '12 bulan'], ['all', 'Semua']];
 const OA_MON_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 function oaMonthShort_(k){ const p = String(k || '').split('-'); const i = parseInt(p[1], 10) - 1; return (OA_MON_SHORT[i] || k) + ' ' + String(p[0] || '').slice(2); }
@@ -8026,6 +8362,7 @@ async function selectUser(id){
   state.mnEditingId = null;
   state.overdueAlert = null; state.overdueAlertError = null; state.overdueAlertFetchedAt = 0; state.overdueAlertSig = null; // BARU (2026-12-11)
   state.overdueAlertBusy = false; state.overdueSkipArmed = false; state.ovdNoDlOpen = false;
+  teamReset_();
   ovdFetch_(true);
   await initData();
   fetchManagementNotes();
@@ -8270,6 +8607,7 @@ document.addEventListener('click', function(e){
     state.mnEditingId = null;
     state.overdueAlert = null; state.overdueAlertError = null; state.overdueAlertFetchedAt = 0; state.overdueAlertSig = null; // BARU (2026-12-11)
     state.overdueAlertBusy = false; state.overdueSkipArmed = false;
+    teamReset_();
     render();
   }
   else if (el.dataset.action === 'manual-sync'){
@@ -8527,6 +8865,7 @@ document.addEventListener('click', function(e){
         if (state.fuReport.open) rkLoad_(state.fuReport, 'getFollowupReport');
         state.followupData = null; // paksa reload statistik
         fetchFollowupData();
+        teamFetch_(true); // BARU (2026-12-11): alert follow up di Beranda ikut diperbarui
       } else {
         showToast('Gagal: ' + ((result && result.error) || 'coba lagi'));
       }
@@ -8536,6 +8875,29 @@ document.addEventListener('click', function(e){
       showToast('Gagal menyimpan: ' + (err.message || 'coba lagi'));
       renderModal();
     });
+  }
+  else if (el.dataset.action === 'tm-visit-send'){
+    ovdAct_('sendVisitReminders', el.dataset.sales ? { sales: [el.dataset.sales] } : {});
+  }
+  else if (el.dataset.action === 'tm-fu-open'){
+    state.teamFuOpen = el.dataset.name || '';
+    render();
+    setTimeout(() => { const f = document.querySelector('[data-tm-form]'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); }, 0);
+  }
+  else if (el.dataset.action === 'tm-fu-close'){
+    state.teamFuOpen = '';
+    render();
+  }
+  else if (el.dataset.action === 'tm-fu-save'){
+    teamFuSave_(el.dataset.name || '');
+  }
+  else if (el.dataset.action === 'tm-toggle-visit'){
+    state.tmVisitOpen = !state.tmVisitOpen;
+    render();
+  }
+  else if (el.dataset.action === 'tm-toggle-fu'){
+    state.tmFuListOpen = !state.tmFuListOpen;
+    render();
   }
   else if (el.dataset.action === 'ovd-send'){
     ovdAct_('sendOverdueAlertReminders', el.dataset.customer ? { customers: [el.dataset.customer] } : {});
@@ -8553,7 +8915,7 @@ document.addEventListener('click', function(e){
     } else {
       clearTimeout(ovdSkipTimer_);
       state.overdueSkipArmed = false;
-      ovdAct_('skipOverdueAlert', { catatan: 'Lewati sementara dari layar kunci' });
+      ovdAct_('skipAllAlerts', { catatan: 'Lewati sementara dari layar kunci' });
     }
   }
   else if (el.dataset.action === 'ovd-toggle-list'){
